@@ -16,13 +16,14 @@ const { adopt } = await import('../server/ai.js');
 
 firstRun();
 const fix = store.flow('fix');
-fix.nodes.find((n) => n.id === 'tests').command = 'test -f fixed || { echo "Error: expected fixed"; exit 1; }';
+fix.nodes.find((n) => n.id === 'tests').command = `node -e "if (!require('fs').existsSync('fixed')) { console.log('Error: expected fixed'); process.exit(1) }"`;
 store.saveFlow(fix);
 const made = publish({ name: 'taut', flows: ['fix', 'build'], targets: ['claude', 'codex', 'cursor', 'copilot', 'antigravity'] });
 const plugin = made.out[0].dir;
 
 const env = { ...process.env, TAUT_HOME: home, CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-1' };
-const taut = (args, input = '') => spawnSync(path.join(plugin, 'bin', 'taut-run'), args, { cwd: work, env, input, encoding: 'utf8' }).stdout.trim();
+const bin = path.join(plugin, 'bin', 'taut-run'), win = process.platform === 'win32'; // on Windows, editors run it through Git Bash
+const taut = (args, input = '') => spawnSync(win ? 'C:\\Program Files\\Git\\bin\\bash.exe' : bin, win ? [bin, ...args] : args, { cwd: work, env, input, encoding: 'utf8' }).stdout.trim();
 const ref = (t) => t.match(/\[([a-z0-9]{4}\.\d+)\]/)[1];
 
 test('a whole run: subagent step, failing check, retry, finish', () => {

@@ -37,7 +37,7 @@ export function compile(flow, skills = store.skills()) {
 
 // Prefers the user's Node; without one, borrows the copy inside Taut.
 const LAUNCH = `#!/bin/sh
-here="$(dirname "$0")"
+here="$(dirname "$(printf %s "$0" | tr '\\\\' /)")"
 node="$(command -v node || echo "\${TAUT_HOME:-$HOME/.taut}/bin/node")"
 TAUT_SELF=taut-run exec "$node" "$here/../runtime/taut.mjs" "$@"
 `;
