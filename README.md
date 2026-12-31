@@ -3,32 +3,53 @@
 Draw how your coding agent should work. Install it in the editor you already use. See what every
 step costs.
 
+## Quick install
+
+**Mac:** [Apple silicon (M1 or newer)](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/Taut-0.1.0-beta.2-mac-arm64.dmg) · [Intel](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/Taut-0.1.0-beta.2-mac-x64.dmg)<br>
+**Windows:** [Installer](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/Taut-0.1.0-beta.2-win-x64.exe)
+
+**Or in a terminal, pick one:**
+
+```bash
+npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut-studio-0.1.0-beta.2.tgz
+```
+
+```bash
+pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut_studio-0.1.0b2-py3-none-any.whl
+```
+
+```bash
+brew tap amilawjsr/taut https://github.com/amilawjsr/taut && brew install amilawjsr/taut/taut
+```
+
+Then type `taut`. The studio opens in your browser.
+
+**Next:** press **Install**, pick your editor, and type `/taut:fix` in Claude Code, `$taut-fix` in
+Codex or `/taut-fix` in the others.
+
 ![A flow on the Taut canvas](docs/img/canvas.jpg)
 
-## Install
+### The first time you open the app
 
-**As an app.** Download it from [Releases](https://github.com/amilawjsr/taut/releases): a `.dmg` for
-Mac (`arm64` for Apple silicon, `x64` for Intel) or an `.exe` for Windows. Nothing else is needed.
+This beta is not signed by Apple or Microsoft yet, so your system stops it once.
 
-The apps are not signed yet, so your system stops them the first time. On a Mac, open Taut once,
-then go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More
-info, then Run anyway.
+- **Mac:** drag Taut to Applications and open it. Close the warning. Go to System Settings, Privacy &
+  Security, scroll down and choose **Open Anyway**.
+- **Windows:** choose **More info**, then **Run anyway**.
 
-**From a terminal.** Each of these gives you the `taut` command:
+The terminal installs show no warning.
 
-```bash
-npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.1/taut-studio-0.1.0-beta.1.tgz
-```
+### Good to know
 
-```bash
-pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.1/taut_studio-0.1.0b1-py3-none-any.whl
-```
+| With | You need | To remove it |
+| --- | --- | --- |
+| Mac or Windows app | Nothing else | Delete the app, or uninstall it in Windows Settings |
+| npm (pnpm, yarn and bun take the same link) | Node 20 or newer | `npm uninstall -g taut-studio` |
+| pipx (or `uv tool install`, or `pip install`) | Python 3.9 or newer. It brings its own Node | `pipx uninstall taut-studio` |
+| Homebrew | Homebrew. It installs Node for you | `brew uninstall taut` |
 
-npm needs Node 20 or newer. The Python package brings its own. Then type `taut`, and the studio
-opens in your browser.
-
-Shorter commands are on the way, once Taut is in each registry: `npx taut-studio@beta`,
-`pipx install --pip-args=--pre taut-studio` and `brew install amilawjsr/taut/taut`.
+Your flows stay in `~/.taut` when you remove Taut. It is not in the npm and PyPI registries yet, which
+is why those commands use a full link.
 
 ## Put it in your editor
 

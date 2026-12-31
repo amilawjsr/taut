@@ -18,6 +18,12 @@ export const VERSION = readJson(path.join(ROOT, 'package.json')).version;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const no = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
+const editor = (id) => (Object.hasOwn(EDITORS, id) ? id : no(400, 'Unknown editor.'));
+const named = (id) => (okId(id) ? id : no(400, 'Bad name.'));
+const KINDS = ['start', 'step', 'check', 'gate', 'end'];
+const isFlow = (b) => okId(b.id) && typeof b.name === 'string' && Array.isArray(b.nodes) && Array.isArray(b.edges)
+  && b.nodes.every((n) => n && okId(n.id) && KINDS.includes(n.kind)) && b.edges.every((e) => e && [e.id, e.from, e.out, e.to].every((x) => typeof x === 'string'));
+
 const repo = () => repoFacts(store.prefs().repo);
 function runs() {
   const sample = readJson(path.join(ROOT, 'seed', 'sample-run.json'));
@@ -35,20 +41,20 @@ const api = {
   }),
   'GET /api/editors': async () => ({ editors: await editors(), ai: await engineInfo() }),
   'POST /api/editors': async () => ({ editors: await editors(true), ai: await engineInfo() }),
-  'PUT /api/ai': async (b) => { if (!EDITORS[b.id]?.login) no(400, 'That editor cannot design.'); store.savePrefs({ ai: b.id }); return engineInfo(true); },
+  'PUT /api/ai': async (b) => { if (!EDITORS[editor(b.id)].login) no(400, 'That editor cannot design.'); store.savePrefs({ ai: b.id }); return engineInfo(true); },
   'PUT /api/flow': (b) => {
-    if (!okId(b.id) || !Array.isArray(b.nodes) || !Array.isArray(b.edges)) no(400, 'That is not a flow.');
+    if (!isFlow(b)) no(400, 'That is not a flow.');
     const had = store.flow(b.id); // the publisher owns these fields
     return store.saveFlow({ ...b, version: had?.version || 1, print: had?.print, publishedAt: had?.publishedAt });
   },
-  'DELETE /api/flow': (b) => { store.removeFlow(b.id); return {}; },
+  'DELETE /api/flow': (b) => { store.removeFlow(named(b.id)); return {}; },
   'PUT /api/skill': (b) => {
     if (!okId(b.id) || typeof b.body !== 'string') no(400, 'That is not a skill.');
     return store.saveSkill({ id: b.id, name: b.name, about: b.about, body: b.body });
   },
-  'DELETE /api/skill': (b) => { store.removeSkill(b.id); return {}; },
+  'DELETE /api/skill': (b) => { store.removeSkill(named(b.id)); return {}; },
   'PUT /api/repo': (b) => {
-    const dir = (b.dir || '').trim(), facts = repoFacts(dir);
+    const dir = String(b.dir || '').trim(), facts = repoFacts(dir);
     if (dir && !facts) no(400, 'There is no folder at that path.');
     store.savePrefs({ repo: facts?.dir || null });
     return { repo: facts };
@@ -57,14 +63,18 @@ const api = {
   'GET /api/runs': () => runs(),
   'POST /api/ai': (b, signal) => ask(b.task, { ...b, repo: repo(), skills: store.skills() }, signal),
   'POST /api/publish': release,
-  'POST /api/install': (b) => install(b.name, b.target),
-  'POST /api/uninstall': (b) => uninstall(okId(b.name) ? b.name : no(400, 'Bad name.'), EDITORS[b.target] ? b.target : no(400, 'Unknown editor.')),
+  'POST /api/install': (b) => install(named(b.name), editor(b.target)),
+  'POST /api/uninstall': (b) => uninstall(named(b.name), editor(b.target)),
 };
+
+const plain = (p) => { try { return decodeURIComponent(p); } catch { return '/'; } };
 
 async function readBody(req) {
   let raw = '';
   for await (const c of req) { raw += c; if (raw.length > 4e6) no(413, 'Too large.'); }
-  return JSON.parse(raw || '{}');
+  let b;
+  try { b = JSON.parse(raw || '{}'); } catch { no(400, 'That is not JSON.'); }
+  return b && typeof b === 'object' && !Array.isArray(b) ? b : no(400, 'Send a JSON object.');
 }
 
 /** Is another Taut, on the same data, already using this port? */
@@ -106,7 +116,7 @@ export async function serve({ port = 4848, strict = false, dev = false } = {}) {
         return send(200, await go(body, quit.signal));
       }
       if (vite) return vite.middlewares(req, res);
-      const want = path.join(DIST, path.normalize(decodeURIComponent(url.pathname)));
+      const want = path.join(DIST, path.normalize(plain(url.pathname)));
       const file = want.startsWith(DIST + path.sep) && fs.existsSync(want) && fs.statSync(want).isFile() ? want : path.join(DIST, 'index.html');
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': /[\\/]assets[\\/]/.test(file) ? 'max-age=31536000, immutable' : 'no-cache' });
       fs.createReadStream(file).pipe(res);

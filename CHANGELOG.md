@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0-beta.2
+
+- Flows now work from start to finish on computers without Node.js, when you use the Mac or Windows
+  app. Before, only the first step ran.
+- Tests that a flow runs no longer inherit a setting from the desktop app, which broke Electron projects.
+- An edit made just before you close the window is saved.
+- A damaged run file no longer stops `status` from working.
+- The release includes the Homebrew formula, which was missing.
+- Bad input gets a clear message instead of a server error.
+- Every screen is now clicked through automatically before each release.
+
 ## 0.1.0-beta.1
 
 The first beta.

@@ -8,7 +8,7 @@ import { skills as seedSkills } from '../seed/skills.js';
 
 export const HOME = process.env.TAUT_HOME || path.join(os.homedir(), '.taut');
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
-export const okId = (id) => ID.test(id);
+export const okId = (id) => typeof id === 'string' && ID.test(id);
 
 export const readJson = (f, or = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return or; } };
 export function writeJson(f, value) {

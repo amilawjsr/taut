@@ -185,7 +185,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; } td { padding:
 .node.start, .node.end { background-image: none; } .node.held { rotate: 0deg; scale: 1.035; transition: scale .2s; box-shadow: 0 26px 50px rgba(4, 7, 24, .45); } .node.held.start, .node.held.end { box-shadow: none; }
 @media (prefers-reduced-motion: no-preference) { .react-flow__node.enter { animation: land .52s cubic-bezier(.3, 1.35, .5, 1) var(--wait) backwards; } } @keyframes land { from { opacity: 0; translate: 0 -46px; } 55% { opacity: 1; } }
 .tag { transition: opacity .3s; }
-.zoom { position: absolute; z-index: 9; top: 80px; left: 16px; display: grid; padding: 3px; border-radius: 12px; } .studio.runs .zoom { left: auto; right: 404px; } .studio.rehearse .zoom { top: 80px; }
+.zoom { position: absolute; z-index: 9; top: 80px; left: 16px; display: grid; padding: 3px; border-radius: 12px; } .studio.runs .zoom { left: 302px; } .studio.rehearse .zoom { top: 80px; }
 .shut { position: fixed; inset: 0; z-index: 30; } .kinds { position: fixed; z-index: 31; width: 236px; padding: 6px; animation: rise .16s ease-out; }
 .kinds button { display: grid; grid-template-columns: 26px 1fr; align-items: center; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; } .kinds button:hover, .kinds button:focus-visible { background: var(--card-2); outline: 0; } .kinds small { grid-column: 2; } .kinds svg { grid-row: span 2; }
 .kinds .step svg { color: var(--sky); } .kinds .check svg { color: var(--jade); } .kinds .gate svg { color: var(--weld); } .kinds .end svg { color: var(--ecru); }

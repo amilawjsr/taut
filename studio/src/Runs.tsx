@@ -54,7 +54,7 @@ export function RunList({ r, flow }: { r: Replay; flow: Flow }) {
           <span><i className={`dot ${x.waiting ? 'waiting' : x.status}`} />{x.waiting ? 'Waiting for you' : STATUS[x.status]}{x.sample ? ', sample' : `, ${ago(x.startedAt)}`}{x.source && <em className="num">{fmt(worked(x.total))}</em>}</span>
         </button>
       ))}
-      {!r.mine.some((x) => !x.sample) && <p className="muted">{r.mine.length ? 'This one is a recording that ships with Taut. ' : ''}Your own runs of {flow.name} appear here as they happen, once you have published it and used it in your editor.</p>}
+      {!r.mine.some((x) => !x.sample) && <p className="muted">{r.mine.length ? 'This one is a recording that ships with Taut. ' : ''}Your own runs of {flow.name} appear here as they happen, once you have installed it and used it in your editor.</p>}
     </nav>
   );
 }

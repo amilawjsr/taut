@@ -14,7 +14,8 @@ import { card, digest, fold, newSkills, nodeOf, outs, route, tokens } from './en
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.TAUT_HOME || path.join(os.homedir(), '.taut');
 const SPARE = path.join(os.tmpdir(), `taut-${os.userInfo().username.replace(/[^\w-]/g, '')}`);
-const SELF = process.env.TAUT_SELF || `node "${fileURLToPath(import.meta.url)}"`;
+// TAUT_NODE is set when Taut lends its own Node to a computer without one.
+const SELF = process.env.TAUT_SELF || `${process.env.TAUT_NODE ? `"${process.env.TAUT_NODE}"` : 'node'} "${fileURLToPath(import.meta.url)}"`;
 const SAFE = /^[a-z0-9][a-z0-9-]*$/i;
 
 class Say extends Error {}
@@ -45,6 +46,7 @@ function load(id) {
   if (!fs.existsSync(f)) stop(`There is no run “${id}”. Run: ${SELF} status`);
   const events = [];
   for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (l) { try { events.push(JSON.parse(l)); } catch { /* a torn last line */ } }
+  if (events[0]?.e !== 'start' || !events[0].flow) stop(`The record of run “${id}” is damaged. Start the flow again.`);
   return fold(events);
 }
 const log = (id, ev) => fs.appendFileSync(runFile(id), JSON.stringify({ t: Date.now(), ...ev }) + '\n');
@@ -79,7 +81,9 @@ function check(node, cwd) {
   return new Promise((done) => {
     const began = Date.now();
     let buf = '', late = false;
-    const kid = spawn(node.command, { cwd, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', NO_COLOR: '1' } });
+    const env = { ...process.env, CI: '1', NO_COLOR: '1' };
+    for (const k of ['ELECTRON_RUN_AS_NODE', 'TAUT_NODE', 'TAUT_SELF']) delete env[k]; // ours, not the project's
+    const kid = spawn(node.command, { cwd, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env });
     const take = (d) => { buf = (buf + d).slice(-200_000); };
     kid.stdout.on('data', take); kid.stderr.on('data', take);
     const kill = () => { late = true; try { process.kill(-kid.pid, 'SIGKILL'); } catch { kid.kill('SIGKILL'); } };
@@ -183,7 +187,7 @@ const commands = {
 
   status() {
     const list = [HOME, SPARE].flatMap((d) => { try { return fs.readdirSync(path.join(d, 'runs')).filter((f) => f.endsWith('.jsonl')); } catch { return []; } });
-    const open = list.map((f) => load(f.slice(0, -6))).filter((s) => s.status === 'running' && s.cwd === process.cwd());
+    const open = list.flatMap((f) => { try { return [load(f.slice(0, -6))]; } catch { return []; } }).filter((s) => s.status === 'running' && s.cwd === process.cwd());
     return open.map((s) => `[${s.id}] ${s.flow.name}: at “${nodeOf(s.flow, s.node)?.title}”. Continue: ${SELF} next ${s.id}`).join('\n') || 'No open runs in this folder.';
   },
 
