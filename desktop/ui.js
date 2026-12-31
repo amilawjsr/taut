@@ -37,6 +37,8 @@ const text = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`;
 const nodes = "document.querySelectorAll('.react-flow__node').length", to = async (h) => { await js(`location.hash = '${h}'`); await wait(250); };
 const step = async (name, go) => { const n = errors.length; await go(); await wait(150); if (errors.length > n) throw new Error(`${name}: ${errors.slice(n).join('\n')}`); console.log(`✓ ${name}`); };
 
+// On a narrow screen the skill tray starts folded.
+const tray = async () => { await until('the tray', "!!document.querySelector('.tray')"); await js("document.querySelector('.tray [aria-expanded=false]')?.click()"); };
 const pressed = (n) => `document.querySelectorAll('.chain .link:not(.gate, .check)').length === ${n}`;
 
 async function all() {
@@ -53,8 +55,8 @@ async function all() {
     await fill('Name', 'Ship it'); await click('Stitch it together'); await until('the canvas', `${nodes} === 7`); if (await js("return !!document.querySelector('.bar .jade')")) throw new Error('What a person made should not need approval');
   });
   await step('the tour shows once, and again when asked', async () => { await until('the tour', text('1 of 5')); for (let i = 0; i < 4; i++) await click('Next', '.tour'); await js("document.querySelector('.tour .weld').click()"); await until('it to close', "!document.querySelector('.tour')"); await click('Show me around'); await until('the tour', text('1 of 5')); await click('Skip', '.tour'); });
-  await step('a skill is stitched in from the tray', async () => { await click('Stitch in Explain it'); await until('8 nodes', `${nodes} === 8`); await click('Undo'); await until('7 nodes', `${nodes} === 7`); });
-  await step('AI designs a workflow with its own new skill', async () => { await to('#/'); await fill('Describe the job', 'Upgrade a thing'); await click('Build it for me'); await until('options', text('Pick a workflow')); await click('Use this one'); await until('the canvas', `${nodes} === 3`); await until('the new skill', "/Read the notes/.test(document.querySelector('.tray').innerText)"); });
+  await step('a skill is stitched in from the tray', async () => { await tray(); await click('Stitch in Explain it'); await until('8 nodes', `${nodes} === 8`); await click('Undo'); await until('7 nodes', `${nodes} === 7`); });
+  await step('AI designs a workflow with its own new skill', async () => { await to('#/'); await fill('Describe the job', 'Upgrade a thing'); await click('Build it for me'); await until('options', text('Pick a workflow')); await click('Use this one'); await until('the canvas', `${nodes} === 3`); await tray(); await until('the new skill', "/Read the notes/.test(document.querySelector('.tray').innerText)"); });
   await step('what AI wrote waits for a yes', async () => { await until('drafts', "!!document.querySelector('.bar .jade')"); await js("document.querySelector('.bar .jade').click()"); await until('Use it', `!!(${find('Use it', '.bar')})`); });
   await step('every kind of step can be added, undone and redone', async () => { for (const k of ['Step', 'Check', 'Gate', 'Finish']) await click(k, '.tools'); await until('7 nodes', `${nodes} === 7`); await click('Undo'); await until('6 nodes', `${nodes} === 6`); await click('Redo'); await until('7 nodes', `${nodes} === 7`); await click('Tidy'); for (let i = 0; i < 5; i++) if (await js(`return !!(${find('Undo')})`)) await click('Undo'); await until('3 nodes again', `${nodes} === 3`); });
   await step('a step is edited, duplicated and deleted', async () => { await until('a node', "!!document.querySelector('.react-flow__node[data-id=work]')"); await js("document.querySelector('.react-flow__node[data-id=work]').click()"); await click('Duplicate Do the work'); await until('4 nodes', `${nodes} === 4`); await click('Delete Do the work copy'); await until('3 nodes', `${nodes} === 3`); });
@@ -72,8 +74,8 @@ async function all() {
 app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   try {
-    ({ url } = await serve({ port: 4880 }));
-    w = new BrowserWindow({ width: 1280, height: 800, useContentSize: true, show: false, webPreferences: { offscreen: true, sandbox: true } });
+    ({ url } = await serve({ port: Number(process.env.PORT) || 4880 }));
+    w = new BrowserWindow({ width: Number(process.env.WIDTH) || 1280, height: 800, useContentSize: true, show: false, webPreferences: { offscreen: true, sandbox: true } });
     w.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
     w.webContents.on('render-process-gone', (_, d) => errors.push(`The page crashed: ${d.reason}`));
     w.webContents.session.webRequest.onCompleted((d) => { if (d.statusCode >= 500) errors.push(`${d.statusCode} ${d.url}`); });
