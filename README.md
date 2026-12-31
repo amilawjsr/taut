@@ -26,11 +26,11 @@ Then type `taut`. It opens in your browser.
 <details><summary>Use npm, pip or Homebrew directly</summary>
 
 ```bash
-npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/taut-studio-0.1.0-beta.3.tgz
+npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut-studio-0.1.0-beta.4.tgz
 ```
 
 ```bash
-pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/taut_studio-0.1.0b3-py3-none-any.whl
+pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut_studio-0.1.0b4-py3-none-any.whl
 ```
 
 ```bash
@@ -162,8 +162,8 @@ If you change `TAUT_HOME`, set it for your editor too, or the plugin will write 
 
 ## Prefer an app on your Mac?
 
-There is one for [Apple silicon](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/Taut-0.1.0-beta.3-mac-arm64.dmg) and
-[Intel](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/Taut-0.1.0-beta.3-mac-x64.dmg). It is the same studio in its own window. It is not signed by
+There is one for [Apple silicon](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/Taut-0.1.0-beta.4-mac-arm64.dmg) and
+[Intel](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/Taut-0.1.0-beta.4-mac-x64.dmg). It is the same studio in its own window. It is not signed by
 Apple yet, so the first time you must allow it in System Settings, Privacy & Security, **Open Anyway**.
 The terminal install shows no warning.
 

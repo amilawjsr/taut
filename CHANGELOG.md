@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta.4
+
+- The Install button stays in view, however many workflows your plugin can hold.
+- The six skills AI drafts for you sit side by side again. They were squeezed into one narrow column.
+
 ## 0.1.0-beta.3
 
 Taut now explains itself, and starts with skills.
