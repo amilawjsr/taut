@@ -123,16 +123,3 @@ jobs:
         with: { name: packages }
       - run: mkdir dist && mv ./*.whl dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
-
-  homebrew:
-    needs: release
-    if: vars.PUBLISH_HOMEBREW == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with: { repository: "${{ github.repository_owner }}/homebrew-taut", ssh-key: "${{ secrets.TAP_KEY }}" }
-      - uses: actions/download-artifact@v8
-        with: { name: packages, path: new }
-      - run: |
-          mkdir -p Formula && mv new/taut.rb Formula/ && rm -r new && git add Formula
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "taut ${GITHUB_REF_NAME#v}" && git push
