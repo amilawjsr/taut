@@ -87,7 +87,7 @@ export async function serve({ port = 4848, strict = false, dev = false } = {}) {
   fixPath(); firstRun(); lendNode();
   if (!dev && !fs.existsSync(path.join(DIST, 'index.html'))) {
     console.log('Building the studio, first time only…');
-    if (spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' }).status) no(500, 'The build failed. Run “npm install” first.');
+    if (spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' }).status) no(500, 'The build failed. Run “npm install” first.');
   }
   const listeners = new Set();
   let vite;

@@ -1,0 +1,9 @@
+{
+  "name": "taut-ui-test",
+  "private": true,
+  "description": "Clicks through every screen of Taut.",
+  "type": "module",
+  "devDependencies": {
+    "electron": "45.8.3"
+  }
+}

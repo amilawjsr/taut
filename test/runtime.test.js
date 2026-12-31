@@ -22,8 +22,8 @@ const made = publish({ name: 'taut', flows: ['fix', 'build'], targets: ['claude'
 const plugin = made.out[0].dir;
 
 const env = { ...process.env, TAUT_HOME: home, CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-1' };
-const bin = path.join(plugin, 'bin', 'taut-run'), win = process.platform === 'win32'; // on Windows, editors run it through Git Bash
-const taut = (args, input = '') => spawnSync(win ? 'C:\\Program Files\\Git\\bin\\bash.exe' : bin, win ? [bin, ...args] : args, { cwd: work, env, input, encoding: 'utf8' }).stdout.trim();
+const bin = path.join(plugin, 'bin', 'taut-run');
+const taut = (args, input = '') => spawnSync(bin, args, { cwd: work, env, input, encoding: 'utf8' }).stdout.trim();
 const ref = (t) => t.match(/\[([a-z0-9]{4}\.\d+)\]/)[1];
 
 test('a whole run: subagent step, failing check, retry, finish', () => {

@@ -1,9 +1,9 @@
 # Push a tag like v0.1.0-beta.1 and everything is built, tried out and released.
 name: Release
-# Pull requests that touch the apps get the same builds, without the release.
+# Pull requests that touch these files get the same checks, without the release.
 on:
   push: { tags: ["v*"] }
-  pull_request: { paths: ["desktop/**", "server/**", "install.*", ".github/workflows/release.yml"] }
+  pull_request: { paths: ["studio/**", "ui-test/**", "server/**", "python/**", "install.sh", ".github/workflows/release.yml"] }
 concurrency: { group: "release-${{ github.ref }}", cancel-in-progress: "${{ github.event_name == 'pull_request' }}" }
 permissions: { contents: read }
 jobs:
@@ -39,43 +39,23 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: packages, path: out/, if-no-files-found: error }
 
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-latest, args: --arm64, app: release/mac-arm64/Taut.app/Contents/MacOS/Taut }
-          - { os: macos-15-intel, args: --x64, app: release/mac/Taut.app/Contents/MacOS/Taut }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    defaults: { run: { shell: bash } }
+  screens:
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: "**/package-lock.json" }
       - run: npm ci && npm run build
-      - run: npm ci
-        working-directory: desktop
-      - run: node build.js ${{ matrix.args }}
-        working-directory: desktop
       - name: Click through every screen
-        if: matrix.os == 'macos-latest'
-        timeout-minutes: 5
-        working-directory: desktop
-        run: npx electron ui.js
-      - name: Open the built app
-        timeout-minutes: 2
-        env: { ELECTRON_ENABLE_LOGGING: "1" }
-        run: |
-          "${{ matrix.app }}" --smoke="$RUNNER_TEMP/seen.json" || { echo "exit $?"; cat "$RUNNER_TEMP/seen.json"; exit 1; }
-          cat "$RUNNER_TEMP/seen.json"
-      - uses: actions/upload-artifact@v7
-        with: { name: "desktop-${{ matrix.os }}", path: "release/Taut-*.dmg", if-no-files-found: error }
+        timeout-minutes: 6
+        working-directory: ui-test
+        run: npm ci && npx electron ui.js
 
-  # The one-line installers, with Node and then with only Python.
+  # The one-line installer, with Node and then with only Python.
   terminal:
     needs: packages
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest, windows-latest] } }
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env: { TAUT_BASE: "${{ github.workspace }}/out" }
@@ -87,36 +67,16 @@ jobs:
         with: { python-version: "3.13" }
       - uses: actions/download-artifact@v8
         with: { name: packages, path: out }
-      - name: Mac and Linux
-        if: runner.os != 'Windows'
-        run: |
+      - run: |
           TAUT_VERSION="$(node -p "require('./package.json').version")"; export TAUT_VERSION
           sh install.sh && node scripts/smoke.js taut && npm uninstall -g taut-studio
           only="$RUNNER_TEMP/only"; mkdir "$only"
           for t in python3 sed head mkdir ln; do ln -s "$(command -v $t)" "$only/$t"; done
           PATH="$only" /bin/sh install.sh
           node scripts/smoke.js "$HOME/.local/bin/taut"
-      - name: Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $env:TAUT_VERSION = node -p "require('./package.json').version"
-          Get-Content -Raw install.ps1 | Invoke-Expression
-          node scripts/smoke.js taut; if ($LASTEXITCODE) { exit 1 }
-          npm uninstall -g taut-studio
-          $node = (Get-Command node).Source; $full = $env:PATH
-          $env:PATH = ($full -split ';' | Where-Object { $_ -and !(Test-Path (Join-Path $_ 'node.exe')) -and !(Test-Path (Join-Path $_ 'pipx.exe')) }) -join ';'
-          Get-Content -Raw install.ps1 | Invoke-Expression
-          $env:PATH = $full
-          & $node scripts/smoke.js python -m taut_studio; if ($LASTEXITCODE) { exit 1 }
-      - name: Click through every screen on Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        timeout-minutes: 8
-        run: npm ci && npm run build && cd desktop && npm ci && npx electron ui.js
 
   release:
-    needs: [packages, desktop, terminal]
+    needs: [packages, screens, terminal]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions: { contents: write }

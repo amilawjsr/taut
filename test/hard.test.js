@@ -8,19 +8,18 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "taut o'hard "));
-process.env.HOME = process.env.USERPROFILE = home;
+process.env.HOME = home;
 process.env.TAUT_HOME = path.join(home, '.taut');
 process.env.TAUT_AI_CMD = 'echo not json';
 const { store } = await import('../server/store.js');
 const { serve } = await import('../server/serve.js');
 const { publish } = await import('../server/publish.js');
 const { install } = await import('../server/editors.js');
-const win = process.platform === 'win32';
 const s = await serve({ port: 4950 });
 test.after(() => { s.close(); setTimeout(() => process.exit(), 200).unref(); });
 const call = (method, p, body, headers = {}) => fetch(s.url.replace('localhost', '127.0.0.1') + p, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && (typeof body === 'string' ? body : JSON.stringify(body)) });
 
-test('without Node, every command a card prints still works', { skip: win }, async () => {
+test('without Node, every command a card prints still works', async () => {
   const f = store.flow('fix');
   f.nodes.find((n) => n.id === 'tests').command = 'test -z "$ELECTRON_RUN_AS_NODE" || { echo LEAKED; exit 1; }';
   store.saveFlow(f);

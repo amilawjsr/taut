@@ -2,6 +2,5 @@ node_modules/
 studio/dist/
 .DS_Store
 *.log
-release/
 python/dist/
 __pycache__/

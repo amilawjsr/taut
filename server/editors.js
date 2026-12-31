@@ -59,7 +59,7 @@ export async function editors(fresh) {
   if (!fresh && seen.list && Date.now() - seen.at < 60_000) return seen.list;
   const list = await Promise.all(Object.entries(EDITORS).map(async ([id, e]) => {
     const bin = e.bin();
-    return { id, name: e.name, here: !!bin || !!e.here?.(), designs: !!e.login, cli: !!bin, signedIn: bin ? await e.signedIn(bin).catch(() => null) : false, login: e.login || null, get: e.get, plan: e.plan || null, setup: (process.platform !== 'win32' || e.setup?.startsWith('npm')) && e.setup || null };
+    return { id, name: e.name, here: !!bin || !!e.here?.(), designs: !!e.login, cli: !!bin, signedIn: bin ? await e.signedIn(bin).catch(() => null) : false, login: e.login || null, get: e.get, plan: e.plan || null, setup: e.setup || null };
   }));
   seen = { at: Date.now(), list };
   return list;

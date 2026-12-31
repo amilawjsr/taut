@@ -24,8 +24,8 @@ gitGraph
    ```bash
    git worktree add ../taut-zoom -b feat/zoom
    ```
-3. **Open a pull request early**, as a draft. CI installs the npm and Python packages on Linux,
-   Windows and macOS and starts them, so an agent finds out quickly when it broke something.
+3. **Open a pull request early**, as a draft. CI installs the npm and Python packages on Linux
+   and macOS and starts them, so an agent finds out quickly when it broke something.
 4. **A person reads it and merges.** Agents write and review; they do not merge.
 5. **Squash.** One pull request becomes one commit on `main`, with a title like
    `feat: insert a step on a thread`. The branch is deleted.

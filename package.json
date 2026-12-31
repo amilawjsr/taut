@@ -1,9 +1,13 @@
 {
   "name": "taut-studio",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "Make skills, stitch them into workflows, and run them in your coding agent.",
   "type": "module",
   "license": "MIT",
+  "os": [
+    "darwin",
+    "linux"
+  ],
   "engines": {
     "node": ">=20"
   },
