@@ -8,6 +8,9 @@ import { fold } from '../core/engine.js';
 import { HOME } from './store.js';
 
 const RUNS = path.join(HOME, 'runs');
+// Sandboxed editors leave their runs here instead; see the runtime.
+const SPARE = path.join(os.tmpdir(), `taut-${os.userInfo().username.replace(/[^\w-]/g, '')}`, 'runs');
+const where = (id) => [RUNS, SPARE].map((d) => path.join(d, `${id}.jsonl`)).find((f) => fs.existsSync(f)) || path.join(RUNS, `${id}.jsonl`);
 const CLAUDE = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const CODEX = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const zero = () => ({ setup: 0, read: 0, wrote: 0, reread: 0, replies: 0 });
@@ -104,7 +107,7 @@ export function attribute(visits, replies, endedAt, prompts = []) {
 }
 
 export function readRun(id) {
-  const s = fold(lines(path.join(RUNS, `${id}.jsonl`)));
+  const s = fold(lines(where(id)));
   if (!s.flow) return null;
   let source = null, log = { replies: [], prompts: [] }, files = [];
   if (s.session) {
@@ -131,9 +134,19 @@ export function readRun(id) {
 const cache = new Map();
 const stamp = (files) => files.map((f) => { try { const s = fs.statSync(f); return `${s.size}:${s.mtimeMs}`; } catch { return ''; } }).join();
 
+/** The temp folder is not forever: bring finished runs home. */
+function keepSpare() {
+  if (process.env.TAUT_HOME) return;
+  for (const f of ls(SPARE)) if (f.endsWith('.jsonl') && !fs.existsSync(path.join(RUNS, f))) try {
+    const from = path.join(SPARE, f);
+    if (fold(lines(from)).status !== 'running') { fs.copyFileSync(from, path.join(RUNS, f)); fs.rmSync(from); }
+  } catch { /* next time */ }
+}
+
 export function listRuns() {
-  return ls(RUNS).filter((f) => f.endsWith('.jsonl')).flatMap((f) => {
-    const id = f.slice(0, -6), full = path.join(RUNS, f);
+  keepSpare();
+  return ls(RUNS).concat(process.env.TAUT_HOME ? [] : ls(SPARE)).filter((f) => f.endsWith('.jsonl')).flatMap((f) => {
+    const id = f.slice(0, -6), full = where(id);
     try {
       const had = cache.get(id);
       if (had && had.run.status !== 'running' && had.key === stamp([full, ...had.files])) return [had.run];
@@ -148,5 +161,7 @@ export function listRuns() {
 export function watchRuns(cb) {
   fs.mkdirSync(RUNS, { recursive: true });
   let timer;
-  return fs.watch(RUNS, () => { clearTimeout(timer); timer = setTimeout(cb, 120); });
+  const on = () => { clearTimeout(timer); timer = setTimeout(cb, 120); };
+  fs.watch(RUNS, on);
+  try { fs.mkdirSync(SPARE, { recursive: true, mode: 0o700 }); fs.watch(SPARE, on); } catch { /* polling still covers it */ }
 }

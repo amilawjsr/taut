@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "taut-studio"
+dynamic = ["version"]
+description = "Design how your coding agent works, then install it in your editor."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+dependencies = ["nodejs-wheel-binaries>=22"]
+classifiers = ["Development Status :: 4 - Beta", "Topic :: Software Development"]
+
+[project.urls]
+Homepage = "https://github.com/amilawjsr/taut"
+
+[project.scripts]
+taut = "taut_studio:main"
+taut-studio = "taut_studio:main"
+
+# One version for everything: the one in package.json. "0.1.0-beta.1" becomes "0.1.0b1" here.
+[tool.hatch.version]
+path = "../package.json"
+pattern = '"version": "(?P<version>[^"]+)"'
+
+[tool.hatch.build.targets.wheel]
+packages = ["taut_studio"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../package.json" = "taut_studio/app/package.json"
+"../LICENSE" = "taut_studio/app/LICENSE"
+"../core" = "taut_studio/app/core"
+"../server" = "taut_studio/app/server"
+"../seed" = "taut_studio/app/seed"
+"../studio/dist" = "taut_studio/app/studio/dist"

@@ -4,7 +4,7 @@ import { worked } from '../../core/insights.js';
 import { ago, Area, Icon, Modal, plural } from './bits';
 import { useLib } from './Inspector';
 import { Mini } from './Mini';
-import { askAI, createFlow, deleteFlow, deleteSkill, go, saveSkill, setRepo, useStore } from './store';
+import { askAI, call, createFlow, deleteFlow, deleteSkill, go, saveSkill, setRepo, useStore } from './store';
 import { cssVar, useTheme } from './theme';
 import type { Skill } from './types';
 import { Weave } from './Weave';
@@ -49,10 +49,11 @@ function Strings() {
 const IDEAS = ['Upgrade a dependency and prove nothing broke', 'Turn a bug report into a tested fix', 'Add an endpoint, with tests and a review', 'Find and remove dead code safely'];
 
 export function Home() {
-  const { flows, runs, page, ai, repo } = useStore();
+  const { flows, runs, page, ai, repo, packs, targets } = useStore();
+  const inside = targets.filter((t) => Object.values(packs).some((p: any) => p.installed?.[t.id])).map((t) => t.name);
   const lib = useLib();
   const [goal, setGoal] = useState(''), [where, setWhere] = useState(false), [gone, setGone] = useState<string | null>(null);
-  const start = () => goal.trim() && askAI({ task: 'flows', ask: goal.trim() });
+  const start = () => goal.trim() && (!ai.ready ? useStore.setState({ sheet: 'connect' }) : askAI({ task: 'flows', ask: goal.trim() }));
   return (
     <main className="home">
       <section className="hero"><Strings />
@@ -62,14 +63,18 @@ export function Home() {
             <Area value={goal} onChange={setGoal} rows={2} autoFocus placeholder={IDEAS[0]} aria-label="Your goal" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }} />
             <div className="hero-row">
               <button type="button" className="btn quiet" onClick={() => setWhere(true)} title="Taut reads its manifest files so flows use your real commands"><Icon name="folder" size={16} />{repo ? repo.name : 'Choose a project'}</button>
-              <button className="btn weld large" disabled={!ai.ready || !goal.trim()}><Icon name="spark" />Design it</button>
+              <button className="btn weld large" disabled={!goal.trim()}><Icon name="spark" />Design it</button>
             </div>
           </form>
-          {ai.ready ? <div className="ideas">{IDEAS.map((i) => <button key={i} onClick={() => setGoal(i)}>{i}</button>)}</div>
-            : <p className="note">To design with AI, install Claude Code and sign in, then restart Taut. Everything else works without it.</p>}
+          <div className="ideas">{IDEAS.map((i) => <button key={i} onClick={() => setGoal(i)}>{i}</button>)}</div>
         </div>
       </section>
-      <nav className="tabs" aria-label="Library"><a href="#/" aria-current={page === 'flows'}>Flows</a><a href="#/skills" aria-current={page === 'skills'}>Skills</a></nav>
+      <div className="setup">
+        <button onClick={() => useStore.setState({ sheet: 'connect' })}><Icon name="spark" size={22} /><span><b>{ai.ready ? (ai.name ? `Designing with ${ai.name}` : 'Looking for your AI') : 'Connect an AI'}</b><small>{ai.ready ? 'On the account you already have' : 'Claude Code, Codex, Cursor or Copilot. No API key.'}</small></span></button>
+        <button onClick={() => go('/install')}><Icon name="plug" size={22} /><span><b>{inside.length ? `Installed in ${inside.length > 2 ? `${inside.length} editors` : inside.join(' and ')}` : 'Install Taut in your editor'}</b><small>{inside.length ? 'Add another, or make your own version' : 'Four ready-made flows, one click'}</small></span></button>
+        <button onClick={() => go('/guide')}><Icon name="book" size={22} /><span><b>See how to use it</b><small>A short walk-through for each editor</small></span></button>
+      </div>
+      <h2 className="shelf-title">{page === 'skills' ? 'Skills' : 'Your flows'}</h2>
       {page === 'skills' ? <Skills /> : (
         <section className="shelf">
           {Object.values(flows).map((f) => {
@@ -81,6 +86,7 @@ export function Home() {
                 <p>{f.about || 'No description yet.'}</p>
                 <footer className="num">{plural(n, 'step')}, ≈{fmt(e.instructions)} tokens
                   {live ? <button className="livepill" onClick={() => go(`/flow/${f.id}/runs`)}>live now</button> : mine[0] ? <span title="Work tokens in the last run">last run {mine[0].source ? fmt(worked(mine[0].total)) : ago(mine[0].startedAt)}</span> : null}
+                  <button className="icon" style={{ marginLeft: 'auto' }} aria-label={`Duplicate ${f.name}`} title="Duplicate" onClick={() => createFlow({ ...f, name: `${f.name} copy` })}><Icon name="twin" size={16} /></button>
                   <button className="icon" aria-label={`Delete ${f.name}`} onClick={() => setGone(f.id)}><Icon name="trash" size={16} /></button>
                 </footer>
               </article>
@@ -102,7 +108,8 @@ function Project({ onClose }: { onClose: () => void }) {
       <h2>Which project is this for?</h2>
       <p>Taut looks at files such as package.json to learn your test and lint commands. It does not read your code.</p>
       <form onSubmit={(e) => { e.preventDefault(); setRepo(dir).then(onClose, (x) => setErr(x.message)); }}>
-        <label className="field"><span>Full path to the folder</span><input className="mono" value={dir} onChange={(e) => setDir(e.target.value)} placeholder="/Users/you/code/shop" autoFocus /></label>
+        <button type="button" className="btn" onClick={() => call('POST', '/api/pick', {}).then((r) => r.dir && setDir(r.dir), (x) => setErr(x.message))}><Icon name="folder" size={16} />Browse</button>
+        <label className="field"><span>Or type its full path</span><input className="mono" value={dir} onChange={(e) => setDir(e.target.value)} placeholder="/Users/you/code/shop" autoFocus /></label>
         {err && <p className="warn">{err}</p>}
         {repo && <p className="muted">{repo.stack.join(', ')}. Found: {repo.commands.join(', ') || 'no commands'}.</p>}
         <div className="choose"><button className="btn weld">Use this project</button>{repo && <button type="button" className="btn quiet" onClick={() => setRepo('').then(onClose)}>No project</button>}</div>

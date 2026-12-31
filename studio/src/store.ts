@@ -9,13 +9,15 @@ export async function call<T = any>(method: string, url: string, body?: unknown,
     r = await fetch(url, { method, signal, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   } catch (e: any) {
     if (e.name === 'AbortError') throw e;
-    throw new Error('The studio’s server is not answering. Start it again with “npm start”.');
+    throw new Error('The studio’s server is not answering. Start Taut again.');
   }
   const data = await r.json().catch(() => ({ error: 'Unreadable answer from the server.' }));
   if (!r.ok) throw new Error(data.error || 'Something went wrong.');
   return data;
 }
 
+export type Page = 'flows' | 'skills' | 'install' | 'guide';
+export interface Editor { id: string; name: string; here: boolean; designs: boolean; cli: boolean; signedIn: boolean | null; login: string | null; get: string }
 export type Mode = 'design' | 'rehearse' | 'runs';
 /** A pending or finished request for AI versions. */
 export interface Ask {
@@ -25,13 +27,13 @@ export interface Ask {
 
 interface S {
   ready: boolean; flows: Record<string, Flow>; skills: Record<string, Skill>; runs: Run[]; repo: Repo | null; packs: Record<string, any>;
-  ai: { ready: boolean; name: string | null }; targets: { id: string; name: string }[]; home: string;
-  page: 'flows' | 'skills'; flowId: string | null; mode: Mode; sel: string | null; runId: string | null;
-  ask: Ask | null; sheet: 'publish' | null; toast: string | null; past: Flow[]; future: Flow[]; fit: number;
+  ai: { ready: boolean; id: string | null; name: string | null }; editors: Editor[] | null; targets: { id: string; name: string; call: string }[]; home: string; version: string;
+  page: Page; guide: string; flowId: string | null; mode: Mode; sel: string | null; runId: string | null;
+  ask: Ask | null; sheet: 'connect' | null; toast: string | null; past: Flow[]; future: Flow[]; fit: number;
 }
 
 export const useStore = create<S>(() => ({
-  ready: false, flows: {}, skills: {}, runs: [], repo: null, packs: {}, ai: { ready: false, name: null }, targets: [], home: '',
+  ready: false, flows: {}, skills: {}, runs: [], repo: null, packs: {}, ai: { ready: true, id: null, name: null }, editors: null, targets: [], home: '', version: '', guide: 'claude',
   page: 'flows', flowId: null, mode: 'design', sel: null, runId: null, ask: null, sheet: null, toast: null, past: [], future: [], fit: 0,
 }));
 const set = useStore.setState, get = useStore.getState;
@@ -47,9 +49,10 @@ export async function boot() {
   const read = () => {
     const [, page, id, mode] = location.hash.split('/');
     if (page === 'flow' && get().flows[id]) set({ flowId: id, mode: (['rehearse', 'runs'].includes(mode) ? mode : 'design') as Mode, sel: null, past: [], future: [], fit: get().fit + 1 });
-    else set({ flowId: null, page: page === 'skills' ? 'skills' : 'flows', sel: null });
+    else set({ flowId: null, page: (['skills', 'install', 'guide'].includes(page) ? page : 'flows') as Page, sel: null, ...(page === 'guide' && id ? { guide: id } : {}) });
   };
   addEventListener('hashchange', read); read();
+  look();
   const pull = () => call<Run[]>('GET', '/api/runs').then((runs) => set({ runs })).catch(() => {});
   pull();
   new EventSource('/api/live').onmessage = pull;
@@ -57,6 +60,10 @@ export async function boot() {
   setInterval(() => { if (get().runs.some((r) => r.status === 'running')) pull(); }, 4000);
 }
 export const go = (path: string) => { location.hash = path; };
+
+/** Which editors are here, and which AI designs. Slower than the rest, so it comes second. */
+export const look = (again = false) => call(again ? 'POST' : 'GET', '/api/editors', again ? {} : undefined).then((r) => set(r)).catch(oops);
+export const chooseAI = (id: string) => call('PUT', '/api/ai', { id }).then((ai) => set({ ai })).catch(oops);
 
 /* flows */
 const timers: Record<string, any> = {};
@@ -107,6 +114,23 @@ export function addNode(kind: Kind, at: { x: number; y: number }, from?: { node:
     edges: from ? [...f.edges.filter((e) => !(e.from === from.node && e.out === from.out)), tie(f, from.node, from.out, id)] : f.edges,
   }));
   set({ sel: id });
+}
+/** Slip a new node into the middle of a thread. */
+export function insertNode(kind: Kind, edge: string) {
+  const f = get().flows[get().flowId!], e = f.edges.find((x) => x.id === edge)!, a = f.nodes.find((n) => n.id === e.from)!, b = f.nodes.find((n) => n.id === e.to)!;
+  const id = free(kind, (x) => f.nodes.some((n) => n.id === x)), exit = { check: 'pass', gate: 'approve' }[kind as string] || 'done';
+  edit((f) => {
+    const g = { ...f, nodes: [...f.nodes, { status: 'draft', ...blank[kind], id, kind, x: ((a.x || 0) + (b.x || 0)) / 2, y: ((a.y || 0) + (b.y || 0)) / 2 } as FlowNode], edges: f.edges.map((x) => (x.id === edge ? { ...x, to: id } : x)) };
+    return layout({ ...g, edges: [...g.edges, tie(g, id, exit, e.to)] }) as Flow;
+  });
+  set({ sel: id, fit: get().fit + 1 });
+}
+export function duplicate(id: string) {
+  const f = get().flows[get().flowId!], n = f.nodes.find((x) => x.id === id);
+  if (!n || n.kind === 'start') return;
+  const next = free(`${n.id}-copy`.slice(0, 34), (x) => f.nodes.some((y) => y.id === x));
+  edit((f) => ({ ...f, nodes: [...f.nodes, { ...n, id: next, title: `${n.title} copy`, status: 'draft', history: undefined, x: (n.x || 0) + 40, y: (n.y || 0) + 180 }] }));
+  set({ sel: next });
 }
 const tie = (f: Flow, from: string, out: string, to: string): Edge => ({ id: free(`t${f.edges.length + 1}`, (x) => f.edges.some((e) => e.id === x)), from, out, to });
 export const connect = (from: string, out: string, to: string) => edit((f) => ({ ...f, edges: [...f.edges.filter((e) => !(e.from === from && e.out === out)), tie(f, from, out, to)] }));
@@ -207,3 +231,21 @@ export async function askAI(a: Pick<Ask, 'task' | 'ask' | 'node' | 'skill'>) {
   }
 }
 export const closeAsk = () => { quit?.abort(); set({ ask: null }); };
+
+/* plugins */
+/** Publish, then put it into each editor in turn, reporting as each one lands. */
+export async function installPack(name: string, flows: string[], targets: string[], on: (target: string, state: 'busy' | 'done' | string) => void) {
+  for (const id of flows) if (get().flows[id]) await flush(id);
+  const r = await call('POST', '/api/publish', { name, flows, targets });
+  for (const t of targets) {
+    on(t, 'busy');
+    const least = new Promise((ok) => setTimeout(ok, 900)); // let the needle finish
+    try { await Promise.all([call('POST', '/api/install', { name, target: t }), least]); on(t, 'done'); } catch (e: any) { on(t, e.message); }
+  }
+  const s = await call('GET', '/api/state');
+  set({ packs: s.packs, flows: byId(s.flows) });
+  return r;
+}
+export async function removePack(name: string, target: string) {
+  try { await call('POST', '/api/uninstall', { name, target }); const s = await call('GET', '/api/state'); set({ packs: s.packs }); } catch (e) { oops(e); }
+}
