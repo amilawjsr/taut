@@ -14,7 +14,7 @@ const paths: Record<string, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
   trash: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />, ok: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />, sun: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5" />,
-  moon: <path d="M20 14A8.5 8.5 0 0 1 10 4a8 8 0 1 0 10 10z" />, folder: <path d="M3 6h7l2 2.5h9V19H3z" />, back: <path d="m14 6-6 6 6 6" />, fork: <path d="M6 4v7a4 4 0 0 0 4 4h8m-4-4 4 4-4 4" />,
+  moon: <path d="M20 14A8.5 8.5 0 0 1 10 4a8 8 0 1 0 10 10z" />, folder: <path d="M3 6h7l2 2.5h9V19H3z" />, go: <path d="M5 12h14M13 6l6 6-6 6" />, up: <path d="m6 14 6-6 6 6" />, down: <path d="m6 10 6 6 6-6" />, help: <path d="M9 9a3 3 0 1 1 4.200 2.700c-.8.400-1.200 1-1.200 1.800v.5M12 17.500v.01" />, back: <path d="m14 6-6 6 6 6" />, fork: <path d="M6 4v7a4 4 0 0 0 4 4h8m-4-4 4 4-4 4" />,
 };
 export const Icon = ({ name, size = 18 }: { name: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{paths[name]}</svg>

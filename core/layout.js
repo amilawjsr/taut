@@ -2,7 +2,7 @@
 // thread hangs back under the row instead of stretching it.
 export const SIZE = { start: [112, 112], step: [248, 148], check: [232, 104], gate: [232, 112], end: [112, 112] };
 
-export function layout(flow) {
+export function layout(flow, across = 4) {
   const { nodes, edges } = flow;
   const start = nodes.find((n) => n.kind === 'start') || nodes[0];
   if (!start) return flow;
@@ -45,7 +45,7 @@ export function layout(flow) {
   // Long flows fold into rows, cut where the fewest threads cross.
   const crossing = (k) => edges.filter((e) => (rank[e.from] < k) !== (rank[e.to] < k)).length;
   const cuts = [0];
-  const rows = Math.ceil(cols.length / 6);
+  const rows = Math.ceil(cols.length / across);
   for (let r = 1; r < rows; r++) {
     const ideal = (cols.length * r) / rows;
     const near = [0, -1, 1].map((d) => Math.round(ideal) + d).filter((k) => k > cuts.at(-1) + 1 && k < cols.length - 1);
@@ -64,9 +64,9 @@ export function layout(flow) {
         at[id] = [Math.round(x + (w - nw) / 2), Math.round(y)];
         bottom = Math.max(bottom, y + nh);
       }
-      x += w + 92;
+      x += w + 84;
     }
-    top = bottom + 150;
+    top = bottom + 128;
   });
   return { ...flow, nodes: nodes.map((n) => ({ ...n, x: at[n.id][0], y: at[n.id][1] })) };
 }

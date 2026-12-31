@@ -1,6 +1,12 @@
 // Starter skills. Each one is short on purpose: a skill is paid for every time
 // it is delivered, so it only says what a capable model would not do unasked.
 export const skills = [
+  { id: 'plan-first', name: 'Plan first', about: 'Agrees on an approach before any code changes.',
+    body: 'Read the code the task touches before you propose anything. Write a plan of at most 10 lines: which files change, what each change does, and how it will be checked. Name the one choice most likely to be wrong and why you made it. Do not edit files in this step.' },
+  { id: 'write-the-code', name: 'Write the code', about: 'Makes the change in the style of the project.',
+    body: 'Find the closest existing example in this repo and follow its structure, naming and error handling. Reuse helpers that are already there before you add one. Handle the empty, missing and failing cases, not just the expected one. Leave no debug output, dead code or unfinished notes.' },
+  { id: 'explain-it', name: 'Explain it', about: 'Sums up a change for someone who was not there.',
+    body: 'Write for a teammate who has not seen the task. Start with what is different for the user, then how it works, then how it was checked. Point to the two or three places worth reading first. Say plainly what is not done or not tested. Under 150 words.' },
   { id: 'small-diff', name: 'Small diff', about: 'Keeps a change to what was asked for.',
     body: 'Touch only the lines the task needs. Match the style around them. If you see something else worth fixing, note it for the final report and leave it alone. Before you finish, read your own diff and remove anything you cannot justify from the task.' },
   { id: 'show-proof', name: 'Show proof', about: 'Separates what was seen from what is assumed.',

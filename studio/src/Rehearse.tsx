@@ -61,8 +61,8 @@ export function Rehearse({ r }: { r: ReturnType<typeof useRehearsal> }) {
   return (
     <aside className="panel side" aria-label="Rehearsal">
       <div className="side-top"><h2>{node?.title}</h2></div>
-      <p className="muted">{node?.kind === 'start' ? 'Walk the flow yourself. Nothing runs and no tokens are used.'
-        : s.status === 'finished' ? 'That is the end of the flow.' : s.status === 'stuck' ? 'The loop limit was reached. In a real run the agent would now stop and ask you.' : s.status === 'dead' ? 'This exit is not tied to anything.'
+      <p className="muted">{node?.kind === 'start' ? 'Walk through it yourself and see what the agent would be told. Nothing runs, and it costs nothing.'
+        : s.status === 'finished' ? 'That is the end of the workflow.' : s.status === 'stuck' ? 'The loop limit was reached. In a real run the agent would now stop and ask you.' : s.status === 'dead' ? 'This exit is not tied to anything.'
         : node?.kind === 'check' ? 'Taut would run this command here.' : node?.kind === 'gate' ? 'The run would wait for you here.' : 'This is everything the agent would be told.'}</p>
       {node?.kind === 'check' && <pre>{node.command}</pre>}
       {shown && <pre>{shown.main}</pre>}

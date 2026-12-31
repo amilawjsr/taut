@@ -6,7 +6,7 @@ import path from 'node:path';
 import { problems } from '../core/engine.js';
 import { layout } from '../core/layout.js';
 import { EDITORS, editors } from './editors.js';
-import { store } from './store.js';
+import { okId, store } from './store.js';
 import { run } from './sys.js';
 
 const str = { type: 'string' }, list = (items) => ({ type: 'array', items });
@@ -21,6 +21,9 @@ const node = obj({
   reads: list(str), outcomes: list(obj({ id: str, when: str })), command: str, show: str, report: str,
 }, ['id', 'kind', 'title']);
 const flowShape = obj({ name: str, about: str, nodes: list(node), edges: list(obj({ from: str, out: str, to: str })) });
+
+const skillShape = obj({ id: str, name: str, about: str, body: str });
+const SKILL = 'A skill is a short piece of know-how for one kind of work, given to the agent as plain text when a step uses it. Its "name" is 2-3 words. "about" is one line saying what it is for. "body" is under 110 words, says how to do the work well here, and leaves out what a capable model does unasked.';
 
 const MODEL = `Taut runs a coding agent through a flow, one step at a time. A small local program holds the flow; the agent only ever sees the card for its current step, so every word on a card is paid for in tokens.
 
@@ -49,9 +52,9 @@ const context = (repo, skills) => [
 ].join('\n');
 
 const tasks = {
-  flows: ({ goal, repo, skills }) => ({
-    schema: obj({ options: list(obj({ angle: str, flow: flowShape })) }),
-    prompt: `Design 3 genuinely different flows for this goal:\n<goal>${goal}</goal>\n\nMake them differ in shape, not wording: for example the leanest thing that works, one that proves more before it trusts itself, one that involves the person more. "angle" says in under 12 words what you get and what it costs. 3 to 9 nodes each.\n${context(repo, skills)}`,
+  flows: ({ goal, repo, skills, use }) => ({
+    schema: obj({ options: list(obj({ angle: str, skills: list(skillShape), flow: flowShape })) }),
+    prompt: `Design 2 genuinely different workflows for this goal:\n<goal>${goal}</goal>\n\nMake them differ in shape, not wording: one is the leanest thing that works, the other proves more before it trusts itself or involves the person more. "angle" says in under 12 words what you get and what it costs. 3 to 8 nodes each.\n${use?.length ? `The person picked these skills to stitch together. Give each one its own step, in a sensible order, and attach it there: ${use.join(', ')}. Add only the checks and gates the goal needs. "skills" is [].` : `Workflows are stitched from skills. Attach an existing skill where one fits. Where the work needs know-how none of them has, write it as a new skill in "skills" and attach it by its id: at most 3 per workflow, ids lowercase with dashes. ${SKILL}`}\n${context(repo, skills)}`,
   }),
   edit: ({ flow, ask, repo, skills }) => ({
     schema: obj({ options: list(obj({ angle: str, flow: flowShape })) }),
@@ -61,9 +64,13 @@ const tasks = {
     schema: obj({ options: list(obj({ angle: str, step: obj(stepShape) })) }),
     prompt: `Here is a flow:\n${JSON.stringify(slim(flow))}\n\nRewrite the step "${id}" three ways: one as lean as possible, one that demands more proof, and one that takes a different approach to the same goal.${ask ? `\nAll three must address this:\n<ask>${ask}</ask>` : ''}\n"angle" says in under 12 words why someone would pick it. Do not repeat work other steps already do.\n${context(repo, skills)}`,
   }),
-  skill: ({ skill, ask }) => ({
+  skill: ({ skill, ask, repo }) => ({
     schema: obj({ options: list(obj({ angle: str, skill: obj({ name: str, about: str, body: str }) })) }),
-    prompt: `A skill is a short piece of know-how that can be attached to steps. It is delivered as plain text on the card. ${skill?.body ? `Here is one:\n${JSON.stringify(skill)}\n\nImprove it.` : 'Write a new one.'}\n<ask>${ask || 'Make it sharper and shorter.'}</ask>\n\nReturn 2 versions. "name" is 2-3 words. "about" is one line. "body" is under 80 words and says only what a capable model would not do unasked. "angle" says in under 12 words how this version differs.`,
+    prompt: `${skill?.body ? `Here is a skill:\n${JSON.stringify({ name: skill.name, about: skill.about, body: skill.body })}\n\nImprove it.` : 'Write a new skill.'}\n<ask>${ask || 'Make it sharper and shorter.'}</ask>\n\nReturn 2 versions. ${SKILL} "angle" says in under 12 words how this version differs.\n${context(repo)}`,
+  }),
+  skills: ({ ask, repo, skills }) => ({
+    schema: obj({ options: list(obj({ angle: str, skill: obj({ name: str, about: str, body: str }) })) }),
+    prompt: `Write a set of 6 different skills for this:\n<ask>${ask}</ask>\n\nTogether they should cover the job from start to finish, so they can be stitched into one workflow in the order you list them. Each does one thing and none overlap. ${SKILL} "angle" says in under 8 words when to reach for it.\n${skills?.length ? `They already have these, so do not repeat them: ${skills.map((s) => s.name).join(', ')}.` : ''}\n${context(repo)}`,
   }),
 };
 
@@ -75,11 +82,40 @@ export function strict(s) {
   return { ...s, properties, required: Object.keys(properties) };
 }
 const json = (t) => JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-const whole = (prompt, schema) => `${MODEL}\n\nAnswer from this message alone. Do not open files or run commands.\n\n${prompt}\n\nReply with JSON only, matching this schema:\n${JSON.stringify(schema)}`;
+const ALONE = 'Answer from this message alone. Do not open files or run commands.';
+const lines = (t) => t.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+/** Work in an empty folder, so the tool never picks up a project's own instructions. */
+async function inTemp(go) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'taut-ai-'));
+  try { return await go(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const whole = (prompt, schema) => `${MODEL}\n\n${ALONE}\n\n${prompt}\n\nReply with JSON only, matching this schema:\n${JSON.stringify(schema)}`;
 const model = (flag) => (process.env.TAUT_AI_MODEL ? [flag, process.env.TAUT_AI_MODEL] : []);
 
 /** Each editor's own command-line tool, used with the account the person signed in with. */
 export const DESIGNERS = {
+  async antigravity(bin, prompt, schema, signal) {
+    return inTemp(async (dir) => {
+      const file = path.join(dir, 'schema.json');
+      fs.writeFileSync(file, JSON.stringify(schema));
+      // Prompts go in on stdin, so a long one never meets the system's limit on arguments.
+      const input = `${JSON.stringify({ event: 'user', message: { content: `${MODEL}\n\n${ALONE}\n\n${prompt}` } })}\n`;
+      const r = await run(bin, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--json-schema', file, '--mode', 'plan', '--disable-slash-commands', ...model('--model')], { input, signal, cwd: dir });
+      const d = lines(r.out).find((e) => e.event === 'result')?.result, u = d?.usage || {};
+      if (!d || d.error || !(d.structured_output || d.response)) throw new Error(d?.error || last(r));
+      return { data: d.structured_output || json(d.response), used: { read: u.input_tokens || 0, wrote: u.output_tokens || 0 } };
+    });
+  },
+  async grok(bin, prompt, schema, signal) {
+    return inTemp(async (dir) => {
+      const file = path.join(dir, 'prompt.md');
+      fs.writeFileSync(file, whole(prompt, schema));
+      const r = await run(bin, ['--prompt-file', file, '--verbatim', '--output-format', 'json', '--tools', 'read_file', '--no-subagents', '--disable-web-search', '--no-auto-update', '--max-turns', '3', ...model('--model')], { signal, cwd: dir });
+      const d = read(r), u = d.usage || {};
+      if (!d.text) throw new Error(d.message || d.error || last(r));
+      return { data: json(d.text), used: { read: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0), wrote: u.output_tokens || 0 } };
+    });
+  },
   async claude(bin, prompt, schema, signal) {
     const r = await run(bin, ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--model', process.env.TAUT_AI_MODEL || 'sonnet',
       '--system-prompt', MODEL, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'], { input: prompt, signal });
@@ -92,7 +128,7 @@ export const DESIGNERS = {
     try {
       fs.writeFileSync(file, JSON.stringify(strict(schema)));
       const r = await run(bin, ['exec', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--sandbox', 'read-only', '--json', '--output-schema', file, ...model('--model'), '-'], { input: `${MODEL}\n\nAnswer from this message alone. Do not open files or run commands.\n\n${prompt}`, signal, cwd: dir });
-      const events = r.out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+      const events = lines(r.out);
       const bad = events.find((e) => e.type === 'turn.failed' || e.type === 'error');
       const text = events.filter((e) => e.item?.type === 'agent_message').at(-1)?.item.text, u = events.find((e) => e.type === 'turn.completed')?.usage || {};
       if (!text) throw new Error(plain(bad?.error?.message || bad?.message) || last(r));
@@ -120,15 +156,15 @@ const read = (r) => { try { return JSON.parse(r.out); } catch (e) { throw r.code
 
 /** Which AI designs: the one picked, or the first that is here and signed in. */
 export async function engineInfo(fresh) {
-  if (process.env.TAUT_AI_CMD) return { ready: true, id: 'custom', name: 'your command' };
+  if (process.env.TAUT_AI_CMD) return { ready: true, picked: true, id: 'custom', name: 'your command' };
   const able = (await editors(fresh)).filter((e) => e.designs && e.cli && e.signedIn !== false), want = store.prefs().ai;
   const e = able.find((x) => x.id === want) || able.find((x) => x.signedIn) || able[0];
-  return e ? { ready: true, id: e.id, name: e.name } : { ready: false, id: null, name: null };
+  return e ? { ready: true, picked: e.id === want, id: e.id, name: e.name } : { ready: false, picked: false, id: null, name: null };
 }
 
 async function think(prompt, schema, signal) {
   const custom = process.env.TAUT_AI_CMD, who = await engineInfo();
-  if (!who.ready) throw Object.assign(new Error('No AI is connected. Connect Claude Code, Codex, Cursor or Copilot first.'), { status: 503 });
+  if (!who.ready) throw Object.assign(new Error('No AI is connected. Connect one first.'), { status: 503 });
   try {
     if (custom) return { data: json((await run(custom, [], { shell: true, input: whole(prompt, schema), signal })).out), used: null };
     return await DESIGNERS[who.id](EDITORS[who.id].bin(), prompt, schema, signal);
@@ -151,11 +187,13 @@ export function trim(n) {
 }
 
 /** Make a generated flow safe to put on the canvas. Everything new is a draft. */
-export function adopt(raw, base) {
+export function adopt(raw, base, skills) {
+  const ids = skills && new Set(skills.map((s) => s.id));
   const known = new Map((base?.nodes || []).map((n) => [n.id, n]));
   const nodes = raw.nodes.map((n) => {
     const m = trim(n), old = known.get(n.id);
     if (n.kind === 'step') { m.where ||= 'here'; m.tier ||= 'standard'; m.words ||= 80; m.goal ||= ''; }
+    if (ids && m.skills) { m.skills = m.skills.filter((k) => ids.has(k)); if (!m.skills.length) delete m.skills; }
     if (n.kind === 'check') m.timeout = old?.timeout || 100;
     m.status = n.kind === 'start' || (old?.status === 'approved' && same(trim(old), m)) ? 'approved' : 'draft';
     if (old?.history) m.history = old.history;
@@ -171,7 +209,11 @@ export async function ask(task, input, signal) {
   const { prompt, schema } = make(input);
   const { data, used } = await think(prompt, schema, signal);
   let options = data.options || [];
-  if (task === 'flows' || task === 'edit') options = options.map((o) => ({ angle: o.angle, flow: adopt(o.flow, input.flow) }));
+  if (task === 'flows' || task === 'edit') options = options.map((o) => {
+    const have = input.skills || [], used = new Set(o.flow.nodes.flatMap((n) => n.skills || []));
+    const fresh = (o.skills || []).filter((s) => okId(s.id) && used.has(s.id) && !have.some((h) => h.id === s.id));
+    return { angle: o.angle, skills: fresh, flow: adopt(o.flow, task === 'edit' ? input.flow : undefined, [...have, ...fresh]) };
+  });
   if (task === 'step') options = options.map((o) => ({ angle: o.angle, step: trim({ kind: 'step', ...o.step }) }));
   return { options, used };
 }

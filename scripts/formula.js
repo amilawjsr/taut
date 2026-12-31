@@ -6,7 +6,7 @@ const { version } = JSON.parse(readFileSync(new URL('../package.json', import.me
 const sha = createHash('sha256').update(readFileSync(process.argv[2])).digest('hex');
 mkdirSync(new URL('../Formula', import.meta.url), { recursive: true });
 writeFileSync(new URL('../Formula/taut.rb', import.meta.url), `class Taut < Formula
-  desc "Design how your coding agent works, then install it in your editor"
+  desc "Make skills and workflows for your coding agent"
   homepage "https://github.com/amilawjsr/taut"
   url "https://github.com/amilawjsr/taut/releases/download/v${version}/taut-studio-${version}.tgz"
   sha256 "${sha}"

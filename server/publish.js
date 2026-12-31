@@ -47,10 +47,10 @@ function claude(root, pack, flows) {
   const dir = path.join(root, pack.name);
   runtime(path.join(dir, 'runtime'));
   writeJson(path.join(dir, 'pack.json'), { name: pack.name });
-  writeJson(path.join(dir, '.claude-plugin', 'plugin.json'), { name: pack.name, version: pack.version, description: `Flows: ${flows.map((f) => f.name).join(', ')}` });
+  writeJson(path.join(dir, '.claude-plugin', 'plugin.json'), { name: pack.name, version: pack.version, description: `Made with Taut: ${[...flows, ...pack.alone].map((f) => f.name).join(', ')}` });
   writeJson(path.join(root, '.claude-plugin', 'marketplace.json'), {
     name: `${pack.name}-local`, owner: { name: 'Taut' }, description: 'Published from Taut',
-    plugins: [{ name: pack.name, source: `./${pack.name}`, description: flows.map((f) => f.about).join(' ').slice(0, 300) }],
+    plugins: [{ name: pack.name, source: `./${pack.name}`, description: [...flows, ...pack.alone].map((f) => f.about).join(' ').slice(0, 300) }],
   });
   writeJson(path.join(dir, 'hooks', 'hooks.json'), {
     description: 'Keeps an open run on track. Adds nothing to the context when no run is open.',
@@ -77,7 +77,7 @@ const readme = (pack, flows) => `# ${pack.name}
 
 Coding flows for Claude Code, designed and published with Taut. Each one gives the agent one step at a time and runs its checks itself.
 
-${flows.map((f) => `- \`/${pack.name}:${f.id} <task>\`: ${f.about}`).join('\n')}
+${[...flows, ...pack.alone].map((f) => `- \`/${pack.name}:${f.id} <task>\`: ${f.about}`).join('\n')}
 
 Needs Node.js 20 or newer, or the Taut app. Run logs are written to \`~/.taut\` on your machine and are not sent anywhere. These commands run without asking first: ${[...new Set(flows.flatMap((f) => f.nodes.filter((n) => n.kind === 'check').map((n) => `\`${n.command}\``)))].join(', ') || 'none'}.
 `;
@@ -124,20 +124,47 @@ function agents(root, target, pack, flows) {
   return base;
 }
 
-export function publish({ name, flows: ids, targets, standard }) {
+/** A skill used on its own: just its text, behind a command of its own. */
+const soloSkill = (name, s) => `---
+name: ${name}
+description: ${oneLine(s.about || s.name)}
+argument-hint: "[task]"
+disable-model-invocation: true
+---
+${s.body.trim()}
+`;
+function solo(dir, target, pack, skills) {
+  for (const s of skills) {
+    const name = target === 'claude' ? s.id : `${pack.name}-${s.id}`;
+    const at = target === 'claude' ? path.join(dir, 'skills', name) : path.join(dir, name);
+    fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, 'SKILL.md'), soloSkill(name, s));
+    if (target !== 'claude') writeJson(path.join(at, 'pack.json'), { name: pack.name, by: 'taut' });
+    if (target === 'codex') {
+      fs.mkdirSync(path.join(at, 'agents'), { recursive: true });
+      fs.writeFileSync(path.join(at, 'agents', 'openai.yaml'), `interface:\n  display_name: ${oneLine(s.name)}\npolicy:\n  allow_implicit_invocation: false\n`);
+    }
+  }
+}
+
+export function publish({ name, flows: ids = [], skills: solos = [], targets, standard }) {
   const bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
   if (!okId(name)) bad('Name the plugin with lowercase letters, digits and dashes.');
-  if (standard) ids = seedFlows.map((f) => f.id);
-  if (!ids?.length) bad('Pick at least one flow.');
+  if (standard) { ids = seedFlows.map((f) => f.id); solos = []; }
+  if (![ids, solos, targets || []].every(Array.isArray)) bad('Workflows, skills and editors must be lists.');
+  if (!ids.length && !solos.length) bad('Pick at least one workflow or skill.');
+  const lib = store.skills(), alone = solos.map((id) => lib.find((s) => s.id === id) || bad(`There is no skill called “${id}”.`));
+  const twice = solos.find((id) => ids.includes(id));
+  if (twice) bad(`A workflow and a skill are both called “${twice}”, so they would share one command. Rename one.`);
   if (!targets?.length || targets.some((t) => !Object.hasOwn(EDITORS, t))) bad('Pick at least one editor.');
   const packs = store.prefs().packs || {}, had = packs[name];
   targets = [...new Set([...targets, ...Object.keys(had?.installed || {})])]; // keep what is installed up to date
   const flows = standard ? seedFlows.map((f) => compile(layout(f), seedSkills)) : ids.map((id) => {
-    const f = store.flow(id) || bad(`There is no flow called “${id}”.`);
+    const f = store.flow(id) || bad(`There is no workflow called “${id}”.`);
     const p = problems(f).find((x) => x.level === 'error');
     if (p) bad(`${f.name}: ${p.text}`);
     const draft = f.nodes.find((n) => n.status !== 'approved');
-    if (draft) bad(`${f.name}: “${draft.title}” is still a draft. Approve it first.`);
+    if (draft) bad(`${f.name}: “${draft.title}” is still a draft written by AI. Open the workflow, check it and approve it first.`);
     return f;
   }).map((f) => {
     // A new version only when the behaviour changed since the last publish.
@@ -150,7 +177,7 @@ export function publish({ name, flows: ids, targets, standard }) {
   });
 
   const n = (had?.n || 0) + 1;
-  const pack = { name, version: `1.0.${n}` };
+  const pack = { name, version: `1.0.${n}`, alone };
   const root = path.join(HOME, 'plugins', name);
   fs.rmSync(root, { recursive: true, force: true });
   const live = path.join(HOME, 'published', name);
@@ -161,16 +188,17 @@ export function publish({ name, flows: ids, targets, standard }) {
   const out = targets.map((t) => {
     const at = path.join(root, t);
     const dir = t === 'claude' ? claude(at, pack, flows) : agents(at, t, pack, flows);
+    solo(dir, t, pack, alone);
     const install = t === 'claude'
       ? [`claude plugin marketplace add ${q(at)}`, `claude plugin install ${name}@${name}-local`]
       : [`mkdir -p ${EDITORS[t].project} && cp -R ${q(dir)}/. ${EDITORS[t].project}/`];
     return {
       target: t, name: EDITORS[t].name, dir, install,
       try: t === 'claude' ? `claude --plugin-dir ${q(dir)}` : null,
-      call: flows.map((f) => EDITORS[t].call(name, f.id)),
+      call: [...flows, ...alone].map((f) => EDITORS[t].call(name, f.id)),
       idle: t === 'claude' || t === 'codex' ? 0 : tokens(flows.map((f) => `${name}-${f.id}: ${f.about}`).join('\n')),
     };
   });
-  store.savePrefs({ packs: { ...packs, [name]: { n, flows: ids, targets, at: Date.now(), standard: !!standard, installed: had?.installed || {} } } });
+  store.savePrefs({ packs: { ...packs, [name]: { n, flows: ids, skills: solos, targets, at: Date.now(), standard: !!standard, installed: had?.installed || {} } } });
   return { name, out, commands: flows.flatMap((f) => f.nodes.filter((x) => x.kind === 'check').map((x) => ({ flow: f.name, title: x.title, command: x.command }))) };
 }

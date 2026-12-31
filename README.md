@@ -1,77 +1,89 @@
 # Taut
 
-Draw how your coding agent should work. Install it in the editor you already use. See what every
-step costs.
+Teach your coding agent how you work. Write short **skills**, stitch them into a **workflow**, and run
+the whole thing in Claude Code, Codex, Cursor and others with one command.
 
-## Quick install
+![The start page: connect your AI, make skills, stitch a workflow, use it in your editor](docs/img/start.jpg)
 
-**Mac:** [Apple silicon (M1 or newer)](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/Taut-0.1.0-beta.2-mac-arm64.dmg) · [Intel](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/Taut-0.1.0-beta.2-mac-x64.dmg)<br>
-**Windows:** [Installer](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/Taut-0.1.0-beta.2-win-x64.exe)
+## Install
 
-**Or in a terminal, pick one:**
+You need Node 20 or newer, or Python 3.9 or newer.
+
+**Mac and Linux**
 
 ```bash
-npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut-studio-0.1.0-beta.2.tgz
+curl -fsSL https://raw.githubusercontent.com/amilawjsr/taut/main/install.sh | sh
+```
+
+**Windows**, in PowerShell
+
+```powershell
+irm https://raw.githubusercontent.com/amilawjsr/taut/main/install.ps1 | iex
+```
+
+Then type `taut`. It opens in your browser.
+
+<details><summary>Use npm, pip or Homebrew directly</summary>
+
+```bash
+npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/taut-studio-0.1.0-beta.3.tgz
 ```
 
 ```bash
-pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut_studio-0.1.0b2-py3-none-any.whl
+pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/taut_studio-0.1.0b3-py3-none-any.whl
 ```
 
 ```bash
 brew tap amilawjsr/taut https://github.com/amilawjsr/taut && brew install amilawjsr/taut/taut
 ```
 
-Then type `taut`. The studio opens in your browser.
+pnpm, yarn and bun take the npm link. `uv tool install` and `pip install` take the Python link; that
+package brings its own Node. Taut is not in the npm and PyPI registries yet, which is why the links are
+long.
 
-**Next:** press **Install**, pick your editor, and type `/taut:fix` in Claude Code, `$taut-fix` in
-Codex or `/taut-fix` in the others.
+</details>
 
-![A flow on the Taut canvas](docs/img/canvas.jpg)
+**Update:** run the same line again, or `brew upgrade taut`.<br>
+**Remove:** `npm uninstall -g taut-studio`, `pipx uninstall taut-studio` or `brew uninstall taut`. Your
+skills and workflows stay in `~/.taut`.
 
-### The first time you open the app
+## Your first ten minutes
 
-This beta is not signed by Apple or Microsoft yet, so your system stops it once.
-
-- **Mac:** drag Taut to Applications and open it. Close the warning. Go to System Settings, Privacy &
-  Security, scroll down and choose **Open Anyway**.
-- **Windows:** choose **More info**, then **Run anyway**.
-
-The terminal installs show no warning.
-
-### Good to know
-
-| With | You need | To remove it |
+| | Do this | What happens |
 | --- | --- | --- |
-| Mac or Windows app | Nothing else | Delete the app, or uninstall it in Windows Settings |
-| npm (pnpm, yarn and bun take the same link) | Node 20 or newer | `npm uninstall -g taut-studio` |
-| pipx (or `uv tool install`, or `pip install`) | Python 3.9 or newer. It brings its own Node | `pipx uninstall taut-studio` |
-| Homebrew | Homebrew. It installs Node for you | `brew uninstall taut` |
+| 1 | **Connect your AI.** Pick Claude Code, Codex, Cursor, Copilot, Antigravity or Grok Build | Taut asks that tool to write first drafts, signed in as you. No API key |
+| 2 | **Make skills.** Describe how you like something done and get six drafts, or write one yourself | Each is a short note, such as “plan first” or “small diff” |
+| 3 | **Stitch a workflow.** Click skills in order. Add a test that must pass, or a point where the agent waits for you | It opens on a canvas where you can change anything, and try it for free |
+| 4 | **Use it.** Name your plugin, tick your editors, press Install | Taut shows the exact command to type |
 
-Your flows stay in `~/.taut` when you remove Taut. It is not in the npm and PyPI registries yet, which
-is why those commands use a full link.
+In a hurry? Skip to 4. Four ready-made workflows are included: Fix, Build, Reshape and Orient.
 
-## Put it in your editor
+![Skills lined up into a workflow](docs/img/stitch.jpg)
 
-![Installing Taut in five editors](docs/img/install.jpg)
+![A workflow on the canvas, with the skill tray beside it](docs/img/canvas.jpg)
 
-Open **Install**, pick your editors, press the button. Four ready-made flows go in: Fix, Build,
-Reshape and Orient.
+## The command you type
 
-| Editor | Type this | Tested with real runs |
-| --- | --- | --- |
-| Claude Code | `/taut:fix` | Yes |
-| Codex | `$taut-fix` | Yes |
-| Cursor | `/taut-fix` | Yes |
-| GitHub Copilot, editor and CLI | `/taut-fix` | Installing only |
-| Antigravity | `/taut-fix` | Installing only |
+```text
+/taut-mine : ship-it   let people reset their password
+ your plugin  workflow  what you want done, in your words
+```
 
-[How to use it in each editor, with pictures](docs/editors.md)
+| Editor | Ready-made | Your own plugin | Tested with real runs |
+| --- | --- | --- | --- |
+| Claude Code | `/taut:fix` | `/taut-mine:ship-it` | Yes |
+| Codex | `$taut-fix` | `$taut-mine-ship-it` | Yes |
+| Cursor | `/taut-fix` | `/taut-mine-ship-it` | Yes |
+| GitHub Copilot, editor and CLI | `/taut-fix` | `/taut-mine-ship-it` | Installing only |
+| Antigravity | `/taut-fix` | `/taut-mine-ship-it` | Installing only |
+| Grok Build | `/taut-fix` | `/taut-mine-ship-it` | Installing only |
 
-**Your own version.** Change a flow, or design a new one, and give it a name. It installs as
-`taut-<name>`, next to the original. Later changes reach your editors when you press Update.
+![Installing a plugin](docs/img/install.jpg)
 
-The same from a terminal:
+[How to use it in each editor, with pictures](docs/editors.md). The same guide, moving, is under
+**Guide** in Taut.
+
+From a terminal:
 
 ```bash
 taut install --for claude,codex
@@ -79,18 +91,13 @@ taut install taut-mine --for all
 taut uninstall --for codex
 ```
 
-## Design with the AI you already pay for
-
-Choose Claude Code, Codex, Cursor or GitHub Copilot under **Connect an AI**. Taut asks that tool,
-signed in as you. There is no API key to paste. You can design with one and install in another.
-
 ## Why it uses so few tokens
 
 Most agent workflows are long documents the model reads up front and carries all the way through.
-A Taut flow is a small program instead. The program holds the map; the agent gets one short card
+A Taut workflow is a small program instead. The program holds the map; the agent gets one short card
 at a time and runs one command to get the next.
 
-- **Idle flows cost nothing in Claude Code.** They load only when you call them.
+- **Idle workflows cost nothing in Claude Code.** They load only when you call them.
 - **Checks cost nothing when they pass.** Taut runs your tests itself. The agent sees output only
   on failure, and then only a digest.
 - **Heavy steps can run fresh.** A fresh step goes to a subagent that sees its own card and
@@ -116,13 +123,13 @@ branches.
 
 ## Work in the studio
 
-- **Design.** Describe a flow and compare the versions AI proposes, or build it by hand. Dashed
-  outlines are drafts. Nothing publishes until you approve it.
-- **Rehearse.** Walk through a flow and read exactly what the agent will read, before any tokens
+- **Edit.** Click a skill to stitch it in, drag steps, or describe a change and compare what AI
+  proposes. Dashed outlines are AI drafts. Nothing installs until you approve them.
+- **Try it.** Walk through a workflow and read exactly what the agent will read, before any tokens
   are spent.
-- **Runs.** Replay a real run on the canvas: the path it took, the tokens each step used, and
-  suggestions for the flow once there are enough runs to learn from.
-- **Install.** Pick flows and editors. If the studio's files are ever missing, an installed plugin
+- **History.** Replay a real run on the canvas: the path it took, the tokens each step used, and
+  suggestions once there are enough runs to learn from.
+- **Use it.** Pick workflows, single skills and editors. If the studio's files are ever missing, an installed plugin
   uses the copy it came with.
 
 ## What differs between editors
@@ -138,20 +145,27 @@ hooks. In other editors, the agent is asked to follow the same rules but nothing
 - The studio listens on your machine only. Taut sends no telemetry.
 - AI drafting goes through the editor account you connect. If you choose a project, facts about it
   are part of that prompt.
-- **Checks are shell commands that run without asking.** The Install screen lists them all. Read
+- **Checks are shell commands that run without asking.** The Use it page lists them all. Read
   them before you install, and before you install a pack someone else made.
-- Runs, flows and skills are plain files in `~/.taut`.
+- Runs, workflows and skills are plain files in `~/.taut`.
 
 ## Settings
 
 | Variable | Use |
 | --- | --- |
 | `PORT` | Studio port. Default `4848` |
-| `TAUT_HOME` | Where flows, skills and runs live. Default `~/.taut` |
+| `TAUT_HOME` | Where skills, workflows and runs live. Default `~/.taut` |
 | `TAUT_AI_MODEL` | Model for drafting with Claude Code. Default `sonnet` |
 | `TAUT_AI_CMD` | Any command that reads a prompt on stdin and prints JSON, instead of an editor |
 
 If you change `TAUT_HOME`, set it for your editor too, or the plugin will write runs elsewhere.
+
+## Prefer an app on your Mac?
+
+There is one for [Apple silicon](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/Taut-0.1.0-beta.3-mac-arm64.dmg) and
+[Intel](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/Taut-0.1.0-beta.3-mac-x64.dmg). It is the same studio in its own window. It is not signed by
+Apple yet, so the first time you must allow it in System Settings, Privacy & Security, **Open Anyway**.
+The terminal install shows no warning.
 
 ## Work on Taut
 
@@ -164,6 +178,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It is short.
 
 `core/` is the engine and the runtime that ships inside plugins. It has no dependencies.
 `server/` stores, installs, drafts and reads token use. `studio/` is the canvas. `seed/` holds
-the starter flows and skills.
+the starter workflows and skills.
 
 MIT licensed.

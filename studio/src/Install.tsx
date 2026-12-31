@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { problems } from '../../core/engine.js';
 import { flows as shipped } from '../../seed/flows.js';
-import { Icon } from './bits';
+import { Copy, Icon } from './bits';
+import { Anatomy, callFor, DYE, okFlow } from './kit';
 import { Cloth, ripple } from './Cloth';
 import { draw, Ropes, type Look } from './rope';
 import { go, installPack, removePack, slug, useStore } from './store';
@@ -9,8 +9,6 @@ import { cssVar, useTheme } from './theme';
 import type { Flow } from './types';
 import { Weave } from './Weave';
 
-export const DYE: Record<string, string> = { claude: '--madder', codex: '--jade', cursor: '--ecru', copilot: '--sky', antigravity: '--weld' };
-export const callFor = (call: string, pack: string, flow: string) => call.replace('{pack}', pack).replace('{flow}', flow);
 const STANDARD = 'taut';
 
 /** The spool the threads come from, wound with one band per flow. */
@@ -26,30 +24,33 @@ function Spool({ name, bands }: { name: string; bands: string[] }) {
 }
 
 export function Install() {
-  const { flows, packs, targets, editors } = useStore(), theme = useTheme();
+  const { flows, skills, packs, targets, editors } = useStore(), theme = useTheme();
   const mine = Object.keys(packs).filter((p) => p !== STANDARD);
-  const want = location.hash.split('/')[2];
-  const [pack, setPack] = useState<string>(() => (want && flows[want] ? mine.find((p) => packs[p].flows.includes(want)) || '' : STANDARD));
+  const [, , one, two] = location.hash.split('/'), want = one !== 'skill' ? one : undefined, wantSkill = one === 'skill' && skills[two] ? two : undefined;
+  const ends = !!((want && flows[want]) || wantSkill); // someone came here with one thing to install
+  const [pack, setPack] = useState<string>(() => (ends ? mine.find((p) => (want ? packs[p].flows.includes(want) : packs[p].skills?.includes(wantSkill))) || mine[0] || '' : STANDARD));
   const fresh = !packs[pack] && pack !== STANDARD;
   const [suffix, setSuffix] = useState('mine');
   const standard = pack === STANDARD, name = fresh ? `taut-${suffix}` : pack;
-  const okFlow = (f: Flow) => problems(f).every((p: any) => p.level !== 'error') && f.nodes.every((n) => n.status === 'approved');
-  const [on, setOn] = useState<string[]>([]), [to, setTo] = useState<string[] | null>(null);
+  const [on, setOn] = useState<string[]>([]), [solo, setSolo] = useState<string[]>([]), [to, setTo] = useState<string[] | null>(null);
   const [state, setState] = useState<Record<string, string>>({}), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  useEffect(() => { setOn([...new Set([...(packs[pack]?.flows || []), ...(want ? [want] : [])])].filter((id) => flows[id] && okFlow(flows[id]))); setState({}); setErr(''); setTo(null); }, [pack]);
+  const typed = useRef<HTMLElement>(null), isIn = Object.values(state).some((x) => x === 'done');
+  useEffect(() => { if (isIn) typed.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [isIn]);
+  useEffect(() => { setOn([...new Set([...(packs[pack]?.flows || []), ...(want ? [want] : [])])].filter((id) => flows[id] && okFlow(flows[id]))); setSolo([...new Set([...(packs[pack]?.skills || []), ...(wantSkill ? [wantSkill] : [])])].filter((id) => skills[id])); setState({}); setErr(''); setTo(null); }, [pack]);
 
   const list: Flow[] = standard ? (shipped as any) : Object.values(flows);
   const inside = standard ? list.map((f) => f.id) : on, chosen = list.filter((f) => inside.includes(f.id));
   const has = packs[name]?.installed || {}, here = (id: string) => editors?.find((e) => e.id === id)?.here;
-  const picked = to ?? targets.filter((t) => (Object.keys(has).length ? has[t.id] : t.id === 'claude' ? here('claude') : false)).map((t) => t.id);
+  const picked = to ?? targets.filter((t) => (Object.keys(has).length ? has[t.id] : here(t.id) && t.id === (targets.find((x) => here(x.id))?.id))).map((t) => t.id);
   const sent = picked.length ? picked : [];
+  const alone = standard ? [] : Object.values(skills).filter((k) => solo.includes(k.id)), first = chosen[0]?.id || alone[0]?.id || 'fix', firstKind = chosen.length || !alone.length ? 'workflow' : 'skill';
   const checks = [...new Set(chosen.flatMap((f) => f.nodes.filter((n) => n.kind === 'check').map((n) => n.command)))];
   const clash = fresh && !!packs[name];
 
   const send = async () => {
     setBusy(true); setErr('');
     try {
-      await installPack(name, inside, sent, (t, s) => { setState((x) => ({ ...x, [t]: s })); if (s === 'done') { const r = tiles.current[t]?.getBoundingClientRect(), b = stage.current!.getBoundingClientRect(); if (r) ripple(r.left - b.left + 20, r.top - b.top + r.height / 2, 1.3); } });
+      await installPack(name, inside, standard ? [] : solo, sent, (t, s) => { setState((x) => ({ ...x, [t]: s })); if (s === 'done') { const r = tiles.current[t]?.getBoundingClientRect(), b = stage.current!.getBoundingClientRect(); if (r) ripple(r.left - b.left + 20, r.top - b.top + r.height / 2, 1.3); } });
       if (fresh) setPack(name);
     } catch (e: any) { setErr(e.message); }
     setBusy(false);
@@ -94,30 +95,38 @@ export function Install() {
       <Cloth view={() => ({ x: 0, y: 0, zoom: 1 })} boxes={boxes} />
       <canvas ref={layer} className="threads" aria-hidden />
       <section className="panel packed">
-        <h1>{standard ? 'Install Taut' : fresh ? 'Install your version' : name}</h1>
-        <div className="chips" role="group" aria-label="Which version">
-          <button aria-pressed={standard} onClick={() => setPack(STANDARD)}>Taut, as it comes</button>
+        <h1>Put it in your editor</h1>
+        <p className="muted">Everything you install together is a <b>plugin</b>. Its name comes first in every command.</p>
+        <h2 className="part"><span className="bead">1</span>What goes in?</h2>
+        <div className="chips" role="group" aria-label="Which plugin">
+          <button aria-pressed={standard} onClick={() => setPack(STANDARD)}>Ready-made workflows</button>
           {mine.map((p) => <button key={p} aria-pressed={pack === p} onClick={() => setPack(p)}>{p}</button>)}
-          <button aria-pressed={fresh} onClick={() => setPack('')}><Icon name="plus" size={14} />Your version</button>
+          <button aria-pressed={fresh} onClick={() => setPack('')}><Icon name="plus" size={14} />My own plugin</button>
         </div>
-        {fresh && <label className="field"><span>Call it</span><span className="prefixed"><b>taut-</b><input value={suffix} onChange={(e) => setSuffix(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 24))} onBlur={() => setSuffix(slug(suffix))} /></span>{clash ? <small className="warn">You already have a {name}. Pick another name.</small> : <small>It sits next to Taut, so you can keep both.</small>}</label>}
+        {fresh && <label className="field"><span>Name your plugin</span><span className="prefixed"><b>taut-</b><input value={suffix} onChange={(e) => setSuffix(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 24))} onBlur={() => setSuffix(slug(suffix))} /></span>{clash && <small className="warn">You already have a {name}. Pick another name.</small>}</label>}
         <div className="rows">{standard
           ? list.map((f) => <div key={f.id} className="fixed"><Icon name="ok" size={16} /><b>{f.name}</b><small>{f.about}</small></div>)
-          : list.map((f) => { const ok = okFlow(f); return <label key={f.id} className={ok ? '' : 'off'}><input type="checkbox" checked={on.includes(f.id)} disabled={!ok} onChange={() => setOn(on.includes(f.id) ? on.filter((x) => x !== f.id) : [...on, f.id])} /><b>{f.name}</b><small>{ok ? f.about : 'Has drafts or loose ends. Open it to finish it.'}</small></label>; })}</div>
-        {!!checks.length && <details className="sees"><summary>Runs without asking <span className="num">{checks.length} {checks.length === 1 ? 'command' : 'commands'}</span></summary><pre>{checks.join('\n')}</pre></details>}
+          : list.map((f) => { const ok = okFlow(f); return <label key={f.id} className={ok ? '' : 'off'}><input type="checkbox" checked={on.includes(f.id)} disabled={!ok} onChange={() => setOn(on.includes(f.id) ? on.filter((x) => x !== f.id) : [...on, f.id])} /><b>{f.name}</b><small>{ok ? f.about : <>Not finished yet. <a href={`#/flow/${f.id}`}>Open it</a></>}</small></label>; })}</div>
+        {!standard && !!Object.keys(skills).length && <details className="sees" open={!!solo.length}><summary>Skills with their own command <span className="num">{solo.length || 'none'}</span></summary><p className="muted">Workflows already carry the skills they use. Tick one here only if you also want to call it by itself.</p>
+          <div className="rows">{Object.values(skills).map((k) => { const twice = inside.includes(k.id); return <label key={k.id} className={twice ? 'off' : ''}><input type="checkbox" checked={solo.includes(k.id)} disabled={twice} onChange={() => setSolo(solo.includes(k.id) ? solo.filter((x) => x !== k.id) : [...solo, k.id])} /><b>{k.name}</b></label>; })}</div></details>}
+        {!!checks.length && <details className="sees"><summary>Commands it runs without asking <span className="num">{checks.length} {checks.length === 1 ? 'command' : 'commands'}</span></summary><pre>{checks.join('\n')}</pre></details>}
         {err && <p className="warn" role="alert">{err}</p>}
-        <button className="btn weld large" disabled={busy || !inside.length || !sent.length || clash || !name.replace('taut-', '')} onClick={send}>
-          {busy ? 'Sewing it in' : !sent.length ? 'Pick an editor' : `${update ? 'Update' : 'Install'} in ${sent.length === 1 ? targets.find((t) => t.id === sent[0])?.name : `${sent.length} editors`}`}</button>
+        <h2 className="part"><span className="bead">2</span>Pick your editors, then</h2>
+        <button className="btn weld large" disabled={busy || !(inside.length || alone.length) || !sent.length || clash || !name.replace('taut-', '')} onClick={send}>
+          {busy ? 'Installing…' : !sent.length ? 'Pick an editor' : `${update ? 'Update' : 'Install'} in ${sent.length === 1 ? targets.find((t) => t.id === sent[0])?.name : `${sent.length} editors`}`}</button>
+        {sent[0] && <section className="youtype" ref={typed}><h2 className="part"><span className="bead">3</span>{sent.some((t) => has[t]) ? 'Now type this' : 'Then you type this'}</h2>
+          <Anatomy call={targets.find((t) => t.id === sent[0])!.call} pack={name} what={first} kind={firstKind} task={first === 'fix' ? 'the login button does nothing' : first === 'orient' ? 'how does billing work?' : 'let people reset their password'} />
+          {sent.some((t) => has[t]) && <div className="chips all">{[...chosen, ...alone].map((f) => <Copy key={f.id} text={callFor(targets.find((t) => t.id === sent[0])!.call, name, f.id)} />)}</div>}</section>}
       </section>
       <div className="spoolbox" ref={spool}><Spool name={name} bands={chosen.length ? chosen.map((_, i) => ['--sky', '--jade', '--weld', '--madder', '--ecru'][i % 5]) : ['--edge']} /></div>
       <section className="editors" aria-label="Editors">
         {targets.map((t) => {
-          const s = state[t.id], done = has[t.id] || s === 'done', bad = s && s !== 'busy' && s !== 'done', first = chosen[0]?.id || 'fix';
+          const s = state[t.id], done = has[t.id] || s === 'done', bad = s && s !== 'busy' && s !== 'done';
           return (
             <article key={t.id} ref={(e) => { tiles.current[t.id] = e; }} className={`panel editor ${sent.includes(t.id) ? 'on' : ''} ${done ? 'in' : ''}`}>
               <button className="editor-pick" role="checkbox" aria-checked={sent.includes(t.id)} disabled={busy || here(t.id) === false} onClick={() => flip(t.id)}>
                 <Weave text={`${t.name} label`} color={DYE[t.id]} height={52} cell={4} />
-                <b>{t.name}</b><small>{s === 'busy' ? 'Sewing it in' : done ? 'Installed' : editors === null ? 'Looking' : here(t.id) ? 'On this computer' : 'Not on this computer'}</small>
+                <b>{t.name}</b><small>{s === 'busy' ? 'Installing…' : done ? 'Installed' : editors === null ? 'Looking' : here(t.id) ? 'On this computer' : 'Not on this computer'}</small>
                 <i className="tick">{sent.includes(t.id) && <Icon name="ok" size={16} />}</i>
               </button>
               {bad && <p className="warn">{s}</p>}

@@ -6,7 +6,8 @@ import { Icon } from './bits';
 import { Cloth, ripple } from './Cloth';
 import { KIND_COLOR, threadColor } from './Mini';
 import { draw, Ropes, SEW, still, type Look } from './rope';
-import { addNode, connect, duplicate, edit, insertNode, removeEdge, removeNode, useStore } from './store';
+import { SKILL } from './Tray';
+import { addNode, attach, connect, stepFor, duplicate, edit, insertNode, removeEdge, removeNode, useStore } from './store';
 import { cssVar, useTheme } from './theme';
 import type { Flow, FlowNode, Kind } from './types';
 import { Weave } from './Weave';
@@ -62,8 +63,8 @@ const FlowNodeView = memo(function FlowNodeView({ id, selected }: NodeProps) {
         <footer>
           {trail?.tokens && seen
             ? <span className={used > (n.budget || Infinity) ? 'num over' : 'num'}>{fmt(used)}{n.budget ? ` of ${fmt(n.budget)}` : ''} tokens</span>
-            : <><span title={n.where === 'fresh' ? `Runs in a new subagent (${n.tier})` : 'Runs in the main thread'}>{n.where === 'fresh' ? <><Icon name="fork" size={13} />subagent</> : 'main thread'}</span>{!!n.budget && <span className="num">≤ {fmt(n.budget)}</span>}</>}
-          {!trail && !!n.skills?.length && <span title={n.skills.map((k) => skills[k]?.name || k).join(', ')}>{n.skills.length} skill{n.skills.length > 1 ? 's' : ''}</span>}
+            : <><span title={n.where === 'fresh' ? `Runs in a new subagent (${n.tier})` : 'Runs in the main thread'}>{n.where === 'fresh' ? <><Icon name="fork" size={13} />subagent</>  : 'main thread'}</span></>}
+          {!trail && !!n.skills?.length && <span className="has" title={`Uses ${n.skills.map((k) => skills[k]?.name || k).join(', ')}`}><Icon name="book" size={13} />{skills[n.skills[0]]?.name || n.skills[0]}{n.skills.length > 1 ? ` +${n.skills.length - 1}` : ''}</span>}
         </footer>
         <Weave text={nodeText(n)} color="--sky" fill={fill} />
       </>}
@@ -157,11 +158,12 @@ function KindMenu({ at, onPick, onClose, inside }: { at: { x: number; y: number 
   </div></>;
 }
 
+const skillsNow = () => useStore.getState().skills;
 const nodeTypes = { n: FlowNodeView }, edgeTypes = { t: Thread };
 
 /** Keep the flow clear of the panels that float over the cloth. */
-const room = (mode: string): any => innerWidth < 860 ? { top: '80px', bottom: '46%', x: '16px' }
-  : { top: '96px', right: '412px', left: mode === 'runs' ? '366px' : '92px', bottom: mode === 'rehearse' ? '50px' : '190px' };
+const room = (mode: string, side = true): any => innerWidth < 860 ? { top: '80px', bottom: '46%', x: '16px' }
+  : { top: '96px', right: mode === 'design' && !side ? '342px' : '412px', left: mode === 'runs' ? '366px' : mode === 'design' && innerWidth > 1120 ? '304px' : '92px', bottom: mode === 'rehearse' ? '50px' : mode === 'design' ? '236px' : '190px' };
 
 export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | null; editable: boolean }) {
   const [ropes] = useState(() => new Ropes());
@@ -190,12 +192,18 @@ export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | n
   // The whole node slides, ports and all, so its threads are measured where they will end up.
   const shown = useMemo(() => nodes.map((n) => ({ ...n, selected: n.id === sel, ...(intro && { className: 'enter', style: { ['--wait']: `${60 + (intro[n.id] || 0)}ms` } }) })), [nodes, sel, intro]);
   const fitted = useRef(false);
-  useEffect(() => { if (!fitted.current) { fitted.current = true; return; } const t = setTimeout(() => rf.fitView({ padding: room(mode), duration: 500, maxZoom: 1.05 }), 60); return () => clearTimeout(t); }, [fit, flow.id, mode, rf]);
+  useEffect(() => { if (!fitted.current) { fitted.current = true; return; } const t = setTimeout(() => rf.fitView({ padding: room(mode, !!useStore.getState().sel), duration: 500, maxZoom: 1.05 }), 60); return () => clearTimeout(t); }, [fit, flow.id, mode, rf]);
+  // A step opened under the panel slides out from behind it.
+  useEffect(() => {
+    const n = sel && innerWidth > 860 && flow.nodes.find((x) => x.id === sel); if (!n) return;
+    const v = rf.getViewport(), over = ((n.x || 0) + SIZE[n.kind][0]) * v.zoom + v.x - (innerWidth - 412);
+    if (over > 0) rf.setViewport({ ...v, x: v.x - over }, { duration: 320 });
+  }, [sel, rf]);
 
   return (
     <Ctx.Provider value={useMemo(() => ({ flow, trail, ropes, edit: editable, more: (edge: string, e: React.MouseEvent) => setMenu({ x: e.clientX, y: e.clientY + 12, edge }) }), [flow, trail, ropes, editable])}>
       <ReactFlow
-        fitView fitViewOptions={{ padding: room(mode), maxZoom: 1.05 }}
+        fitView fitViewOptions={{ padding: room(mode, !!sel), maxZoom: 1.05 }}
         nodes={shown} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} minZoom={0.2} maxZoom={1.8} panOnScroll zoomOnDoubleClick={false}
         nodesDraggable={editable} nodesConnectable={editable} edgesFocusable={editable} connectionRadius={36}
         deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
@@ -216,6 +224,14 @@ export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | n
           // Dropping a thread on empty cloth asks what should come next.
           if (!st.isValid && from.current && !st.toNode) { const p = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }); setMenu({ x: ev.clientX, y: ev.clientY, from: from.current, at: { x: p.x, y: p.y - 56 } }); }
           from.current = null;
+        }}
+        onDragOver={(e) => { if (editable && e.dataTransfer.types.includes(SKILL)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+        onDrop={(e) => {
+          const s = skillsNow()[e.dataTransfer.getData(SKILL)]; if (!s || !editable) return;
+          e.preventDefault();
+          const on = (e.target as HTMLElement).closest?.('.react-flow__node')?.getAttribute('data-id'), p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+          if (on && flow.nodes.find((n) => n.id === on)?.kind === 'step') { attach(on, s.id); useStore.setState({ sel: on }); } else addNode('step', { x: Math.round(p.x - 124), y: Math.round(p.y - 74) }, undefined, stepFor(s));
+          ripple(p.x, p.y, 0.8);
         }}
         connectionLineStyle={{ stroke: 'var(--weld)', strokeWidth: 4, strokeLinecap: 'round' }}
       >

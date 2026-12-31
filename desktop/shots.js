@@ -17,8 +17,11 @@ app.whenReady().then(async () => {
     const r = rect && await w.webContents.executeJavaScript(`(() => { const b = document.querySelector('${rect}').getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) }; })()`);
     writeFileSync(path.join(out, `${name}.jpg`), (await w.webContents.capturePage(r || undefined)).toJPEG(86)); console.log(name);
   };
+  await w.loadURL(url); await w.webContents.executeJavaScript("localStorage.setItem('taut-tour', 'seen')"); await wait(2500); // editors are looked for once
+  await shot('start', '/', 3500);
+  await shot('stitch', '/skills', 1500, `(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); for (const n of ['Plan first', 'Write the code', 'Cold read']) { document.querySelector('[aria-label="Pick ' + n + '"]').click(); await wait(80); } location.hash = '#/new'; await wait(400); })()`);
   await shot('canvas', '/flow/build', 5000);
   await shot('install', '/install', 5000);
-  for (const id of ['claude', 'codex', 'cursor', 'copilot', 'antigravity']) await shot(`use-${id}`, `/guide/${id}`, 5200, null, '.walk');
+  for (const id of ['claude', 'codex', 'cursor', 'copilot', 'antigravity', 'grok']) await shot(`use-${id}`, `/guide/${id}`, 5200, null, '.walk');
   app.exit(0);
 });

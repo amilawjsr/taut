@@ -58,7 +58,7 @@ test('bad requests get a clear answer, never a crash', async () => {
     ['DELETE', '/api/flow', {}], ['DELETE', '/api/skill', { id: '../prefs' }], ['PUT', '/api/skill', { id: 'a' }],
     ['POST', '/api/publish', {}], ['POST', '/api/publish', { name: '../x', flows: ['fix'], targets: ['codex'] }], ['POST', '/api/publish', { name: 'taut-x', flows: ['none'], targets: ['codex'] }],
     ['POST', '/api/install', { name: '../../etc', target: 'codex' }], ['POST', '/api/install', { name: 'taut', target: 'nope' }], ['POST', '/api/install', {}], ['POST', '/api/uninstall', { name: 'taut', target: '__proto__' }],
-    ['PUT', '/api/repo', { dir: '/no/such/place' }], ['PUT', '/api/repo', { dir: 5 }], ['PUT', '/api/ai', { id: 'antigravity' }], ['POST', '/api/ai', { task: 'nope' }], ['POST', '/api/ai', { task: 'constructor' }],
+    ['PUT', '/api/repo', { dir: '/no/such/place' }], ['PUT', '/api/repo', { dir: 5 }], ['PUT', '/api/ai', { id: 'nope' }], ['POST', '/api/publish', { name: 'taut-x', skills: 'cold-read', targets: ['codex'] }], ['POST', '/api/publish', { name: 'taut-x', skills: ['none'], targets: ['codex'] }], ['POST', '/api/ai', { task: 'nope' }], ['POST', '/api/ai', { task: 'constructor' }],
   ];
   for (const [m, p, b] of cases) { const r = await call(m, p, b); assert.ok(r.status >= 400 && r.status < 500, `${m} ${p} ${JSON.stringify(b)} gave ${r.status}`); assert.ok((await r.json()).error); }
   const ai = await call('POST', '/api/ai', { task: 'flows', goal: 'x' }); assert.equal(ai.status, 500); assert.match((await ai.json()).error, /could not be read/);

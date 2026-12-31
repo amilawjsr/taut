@@ -13,6 +13,9 @@ import { Compare } from './Compare';
 import { Connect } from './Connect';
 import { Guide } from './Guide';
 import { Home } from './Home';
+import { SkillEditor, Skills } from './Skills';
+import { startTour, Tour, Tray } from './Tray';
+import { NewWorkflow, Workflows } from './Workflows';
 import { Inspector, Summary } from './Inspector';
 import { Install } from './Install';
 import { Rehearse, useRehearsal } from './Rehearse';
@@ -24,29 +27,31 @@ import type { Flow, Kind } from './types';
 const slide = { initial: { opacity: 0, x: 18 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: 18 }, transition: { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] as any } };
 
 function Bar({ flow }: { flow?: Flow }) {
-  const { mode, past, future, runs, page } = useStore(), theme = useTheme();
+  const { mode, past, future, runs, page, ai } = useStore(), theme = useTheme();
   const [name, setName] = useState(flow?.name || '');
   useEffect(() => setName(flow?.name || ''), [flow?.name]);
   const live = runs.find((r) => r.status === 'running');
   const drafts = flow?.nodes.filter((n) => n.status !== 'approved').length || 0, broken = flow ? problems(flow).filter((p: any) => p.level === 'error').length : 0;
   return (
     <header className="bar">
-      <a href="#/" className="brand" title="All flows"><Logo /></a>
+      <a href="#/" className="brand" title="Start"><Logo /></a>
       {flow && <>
-        <input className="flowname" value={name} aria-label="Flow name" size={Math.max(4, name.length)} onChange={(e) => setName(e.target.value)} onBlur={() => rename(name)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-        <nav className="pick modes" aria-label="Mode">{([['design', 'Design'], ['rehearse', 'Rehearse'], ['runs', 'Runs']] as [Mode, string][]).map(([m, t]) => <a key={m} href={`#/flow/${flow.id}/${m}`} aria-current={mode === m}>{t}</a>)}</nav>
+        <input className="flowname" value={name} aria-label="Workflow name" size={Math.max(4, name.length)} onChange={(e) => setName(e.target.value)} onBlur={() => rename(name)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        <nav className="pick modes" aria-label="Mode">{([['design', 'Edit'], ['rehearse', 'Try it'], ['runs', 'History']] as [Mode, string][]).map(([m, t]) => <a key={m} href={`#/flow/${flow.id}/${m}`} aria-current={mode === m}>{t}</a>)}</nav>
       </>}
-      {!flow && <nav className="pick modes" aria-label="Taut">{[['#/', 'Flows', 'flows'], ['#/skills', 'Skills', 'skills'], ['#/install', 'Install', 'install'], ['#/guide', 'Guide', 'guide']].map(([h, t, p]) => <a key={p} href={h} aria-current={page === p}>{t}</a>)}</nav>}
+      {!flow && <nav className="pick modes" aria-label="Taut">{[['#/', 'Start', 'home'], ['#/skills', 'Skills', 'skills skill'], ['#/flows', 'Workflows', 'flows new'], ['#/install', 'Use it', 'install'], ['#/guide', 'Guide', 'guide']].map(([h, t, p]) => <a key={h} href={h} aria-current={p.split(' ').includes(page)}>{t}</a>)}</nav>}
       <span className="grow" />
       {live && <button className="livepill" onClick={() => { useStore.setState({ runId: live.id }); go(`/flow/${live.flow.id}/runs`); }}>{live.waiting ? `${live.flow.name} is waiting for you` : `${live.flow.name} is running`}</button>}
+      {!flow && <button className="btn quiet aiwho" onClick={() => useStore.setState({ sheet: 'connect' })}><i className={`dot ${ai.ready ? 'running' : 'left'}`} />{ai.ready ? ai.name || 'Looking for your AI' : 'Connect an AI'}</button>}
       {flow && mode === 'design' && <>
+        <button className="icon" aria-label="Show me around" title="Show me around" onClick={startTour}><Icon name="help" /></button>
         <button className="icon" aria-label="Undo" disabled={!past.length} onClick={() => undo(1)}><Icon name="undo" /></button>
         <button className="icon" aria-label="Redo" disabled={!future.length} onClick={() => undo(-1)}><Icon name="redo" /></button>
       </>}
       <button className="icon" aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} onClick={flipTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
       {flow && (broken ? <button className="btn" disabled title="Tie up the loose ends first">{broken} loose {broken === 1 ? 'end' : 'ends'}</button>
-        : drafts ? <button className="btn jade" onClick={approveAll}><Icon name="ok" size={16} />Approve {drafts === 1 ? 'the draft' : `all ${drafts} drafts`}</button>
-        : <button className="btn weld" onClick={() => go(`/install/${flow.id}`)}><Icon name="plug" size={16} />Install</button>)}
+        : drafts ? <button className="btn jade" onClick={approveAll}><Icon name="ok" size={16} />{drafts === 1 ? 'Approve the AI’s step' : `Approve the AI’s ${drafts} steps`}</button>
+        : <button className="btn weld" onClick={() => go(`/install/${flow.id}`)}><Icon name="plug" size={16} />Use it</button>)}
     </header>
   );
 }
@@ -60,7 +65,7 @@ function Dock() {
       <div className="tools">{([['step', 'Step'], ['check', 'Check'], ['gate', 'Gate'], ['end', 'Finish']] as [Kind, string][]).map(([k, t]) => <button key={k} className={k} onClick={() => add(k)}><Icon name={k} />{t}</button>)}
         <button onClick={tidy} title="Line everything up again"><Icon name="tidy" />Tidy</button></div>
       <form onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <Area value={ask} onChange={setAsk} disabled={!ai.ready} placeholder={ai.ready ? 'Describe a change to this flow' : 'Connect an AI to edit with words'} aria-label="Describe a change" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <Area value={ask} onChange={setAsk} disabled={!ai.ready} placeholder={ai.ready ? 'Describe a change to this workflow' : 'Connect an AI to edit with words'} aria-label="Describe a change" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <button className="icon weld" aria-label="Ask for this change" disabled={!ask.trim()}><Icon name="spark" /></button>
       </form>
     </div>
@@ -88,7 +93,9 @@ function Studio({ flow }: { flow: Flow }) {
         {mode === 'rehearse' && <motion.div key="r" className="dockside" {...slide}><Rehearse r={rehearsal} /></motion.div>}
         {mode === 'runs' && replay.run && <motion.div key="d" className="dockside" {...slide}><RunDetail r={replay} flow={flow} /></motion.div>}
       </AnimatePresence>
+      {mode === 'design' && <Tray />}
       {mode === 'design' && <Dock />}
+      {mode === 'design' && <Tour />}
       {mode === 'runs' && <RunList r={replay} flow={flow} />}
       {mode === 'runs' && replay.run && <Timeline r={replay} />}
     </main>
@@ -105,7 +112,7 @@ function App() {
   return (
     <MotionConfig reducedMotion="user">
       <Bar flow={flow} />
-      {flow ? <ReactFlowProvider key={flow.id}><Studio flow={flow} /></ReactFlowProvider> : page === 'install' ? <Install key={flowKey} /> : page === 'guide' ? <Guide /> : <Home />}
+      {flow ? <ReactFlowProvider key={flow.id}><Studio flow={flow} /></ReactFlowProvider> : page === 'install' ? <Install key={flowKey} /> : page === 'guide' ? <Guide /> : page === 'skills' ? <Skills /> : page === 'skill' ? <SkillEditor key={useStore.getState().skillId} /> : page === 'flows' ? <Workflows /> : page === 'new' ? <NewWorkflow /> : <Home />}
       {ask && <Compare />}
       {sheet === 'connect' && <Connect />}
       {toast && <div className="toast" role="status">{toast}</div>}

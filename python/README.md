@@ -1,7 +1,7 @@
 # Taut
 
-Design how your coding agent works on a canvas, then install it in Claude Code, Codex, Cursor,
-GitHub Copilot or Antigravity.
+Make short skills, stitch them into workflows, and run them with one command in Claude Code, Codex,
+Cursor, GitHub Copilot, Antigravity or Grok Build.
 
 ```
 pipx install --pip-args=--pre taut-studio
