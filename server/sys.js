@@ -7,7 +7,7 @@ import { HOME } from './store.js';
 
 const WIN = process.platform === 'win32';
 const home = os.homedir();
-let ready = false;
+let ready = false, theirs = [];
 
 /** An app opened from the Dock gets a bare PATH, so ask the user's own shell for theirs. */
 export function fixPath() {
@@ -18,6 +18,7 @@ export function fixPath() {
     const r = spawnSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "<<%s>>" "$PATH"'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] });
     have.unshift(...(r.stdout?.match(/<<(.*)>>/s)?.[1] || '').split(':'));
   }
+  theirs = [...have]; // what the user's own shell sees, before our guesses
   const usual = WIN ? [path.join(home, '.local', 'bin'), path.join(process.env.APPDATA || home, 'npm')]
     : [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'];
   process.env.PATH = [...new Set([...have, ...usual].filter(Boolean))].join(path.delimiter);
@@ -26,10 +27,11 @@ export function fixPath() {
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 export const exists = (f) => fs.existsSync(f.replace(/^~(?=[\\/])/, home));
 
-export function which(name) {
+export function which(name, dirs) {
   fixPath();
+  dirs ||= process.env.PATH.split(path.delimiter);
   const ends = WIN ? ['.exe', '.cmd', '.bat'] : [''];
-  for (const d of process.env.PATH.split(path.delimiter)) for (const e of ends) { const f = path.join(d, name + e); if (isFile(f)) return f; }
+  for (const d of dirs.filter(Boolean)) for (const e of ends) { const f = path.join(d, name + e); if (isFile(f)) return f; }
   return null;
 }
 
@@ -66,12 +68,12 @@ export function lendNode() {
   const dir = path.join(HOME, 'bin'), flag = process.versions.electron ? 'ELECTRON_RUN_AS_NODE=1 ' : '';
   fs.mkdirSync(dir, { recursive: true });
   const exe = WIN ? process.execPath.replace(/\\/g, '/') : process.execPath;
-  fs.writeFileSync(path.join(dir, 'node'), `#!/bin/sh\n${flag}exec "${exe}" "$@"\n`, { mode: 0o755 });
-  if (WIN) fs.writeFileSync(path.join(dir, 'node.cmd'), `@echo off\r\n${flag ? 'set ELECTRON_RUN_AS_NODE=1\r\n' : ''}"${process.execPath}" %*\r\n`);
+  fs.writeFileSync(path.join(dir, 'node'), `#!/bin/sh\nTAUT_NODE="$0" ${flag}exec "${exe}" "$@"\n`, { mode: 0o755 });
+  if (WIN) fs.writeFileSync(path.join(dir, 'node.cmd'), `@echo off\r\nsetlocal\r\nset "TAUT_NODE=%~f0"\r\n${flag ? 'set ELECTRON_RUN_AS_NODE=1\r\n' : ''}"${process.execPath}" %*\r\n`);
 }
 let own;
 export function nodeCommand() {
-  own ??= (() => { const n = which('node'); const v = n && spawnSync(n, ['-p', 'process.versions.node'], { encoding: 'utf8', timeout: 5000 }).stdout; return parseInt(v || '0', 10) >= 20; })();
+  own ??= (() => { fixPath(); const n = which('node', theirs); const v = n && spawnSync(n, ['-p', 'process.versions.node'], { encoding: 'utf8', timeout: 5000 }).stdout; return parseInt(v || '0', 10) >= 20; })();
   return own ? 'node' : `"${path.join(HOME, 'bin', WIN ? 'node.cmd' : 'node')}"`;
 }
 

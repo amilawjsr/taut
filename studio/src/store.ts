@@ -69,9 +69,14 @@ export const chooseAI = (id: string) => call('PUT', '/api/ai', { id }).then((ai)
 const timers: Record<string, any> = {};
 function persist(f: Flow) {
   clearTimeout(timers[f.id]);
-  timers[f.id] = setTimeout(() => call('PUT', '/api/flow', f).catch(oops), 350);
+  timers[f.id] = setTimeout(() => { delete timers[f.id]; call('PUT', '/api/flow', f).catch(oops); }, 350);
 }
-export async function flush(id: string) { clearTimeout(timers[id]); await call('PUT', '/api/flow', get().flows[id]); }
+// Closing the window must not lose the last edit.
+addEventListener('pagehide', () => {
+  for (const id of Object.keys(timers)) if (get().flows[id]) fetch('/api/flow', { method: 'PUT', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(get().flows[id]) }).catch(() => {});
+});
+const cancel = (id: string) => { clearTimeout(timers[id]); delete timers[id]; };
+export async function flush(id: string) { cancel(id); await call('PUT', '/api/flow', get().flows[id]); }
 
 let lastEdit = { key: '', at: 0 };
 /** Change the open flow. Edits with the same key in quick succession undo as one. */
@@ -189,13 +194,13 @@ export async function rename(name: string) {
   if (f.publishedAt || want === f.id) return edit((x) => ({ ...x, name }));
   const id = free(want, (x) => !!s.flows[x]);
   const { [f.id]: _, ...others } = s.flows;
-  clearTimeout(timers[f.id]);
+  cancel(f.id);
   try { await call('PUT', '/api/flow', { ...f, id, name }); await call('DELETE', '/api/flow', { id: f.id }); } catch (e) { return oops(e); }
   set({ flows: { ...others, [id]: { ...f, id, name } } });
   go(`/flow/${id}/${s.mode}`);
 }
 export async function deleteFlow(id: string) {
-  clearTimeout(timers[id]);
+  cancel(id);
   const { [id]: gone, ...rest } = get().flows;
   try { await call('DELETE', '/api/flow', { id }); set({ flows: rest }); say(`Deleted ${gone.name}.`); } catch (e) { oops(e); }
 }

@@ -14,21 +14,20 @@ The apps are not signed yet, so your system stops them the first time. On a Mac,
 then go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More
 info, then Run anyway.
 
-**From a terminal.** Each of these gives you the `taut` command:
+**From a terminal.** Each of these gives you the `taut` command. Type `taut`, and the studio opens
+in your browser.
 
-```bash
-npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.1/taut-studio-0.1.0-beta.1.tgz
-```
+| With | You need | Command |
+| --- | --- | --- |
+| npm, pnpm, yarn or bun | Node 20 or newer | `npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut-studio-0.1.0-beta.2.tgz` |
+| pip, pipx or uv | Python 3.9 or newer. It brings its own Node | `pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut_studio-0.1.0b2-py3-none-any.whl` |
 
-```bash
-pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.1/taut_studio-0.1.0b1-py3-none-any.whl
-```
+These come straight from this project's releases. Shorter commands follow once Taut is listed in each
+registry: `npm install -g taut-studio@beta`, `pipx install --pip-args=--pre taut-studio` and
+`brew install amilawjsr/taut/taut`.
 
-npm needs Node 20 or newer. The Python package brings its own. Then type `taut`, and the studio
-opens in your browser.
-
-Shorter commands are on the way, once Taut is in each registry: `npx taut-studio@beta`,
-`pipx install --pip-args=--pre taut-studio` and `brew install amilawjsr/taut/taut`.
+To remove it: `npm uninstall -g taut-studio` or `pipx uninstall taut-studio`. Your flows stay in
+`~/.taut`.
 
 ## Put it in your editor
 

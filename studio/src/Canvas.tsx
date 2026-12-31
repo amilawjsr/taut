@@ -61,8 +61,8 @@ const FlowNodeView = memo(function FlowNodeView({ id, selected }: NodeProps) {
         <p>{n.goal || <i>No goal yet</i>}</p>
         <footer>
           {trail?.tokens && seen
-            ? <span className={used > (n.budget || Infinity) ? 'num over' : 'num'}>{fmt(used)} of {fmt(n.budget || 0)} tokens</span>
-            : <><span title={n.where === 'fresh' ? `Runs in a new subagent (${n.tier})` : 'Runs in the main thread'}>{n.where === 'fresh' ? <><Icon name="fork" size={13} />subagent</> : 'main thread'}</span><span className="num">≤ {fmt(n.budget || 0)}</span></>}
+            ? <span className={used > (n.budget || Infinity) ? 'num over' : 'num'}>{fmt(used)}{n.budget ? ` of ${fmt(n.budget)}` : ''} tokens</span>
+            : <><span title={n.where === 'fresh' ? `Runs in a new subagent (${n.tier})` : 'Runs in the main thread'}>{n.where === 'fresh' ? <><Icon name="fork" size={13} />subagent</> : 'main thread'}</span>{!!n.budget && <span className="num">≤ {fmt(n.budget)}</span>}</>}
           {!trail && !!n.skills?.length && <span title={n.skills.map((k) => skills[k]?.name || k).join(', ')}>{n.skills.length} skill{n.skills.length > 1 ? 's' : ''}</span>}
         </footer>
         <Weave text={nodeText(n)} color="--sky" fill={fill} />
@@ -161,7 +161,7 @@ const nodeTypes = { n: FlowNodeView }, edgeTypes = { t: Thread };
 
 /** Keep the flow clear of the panels that float over the cloth. */
 const room = (mode: string): any => innerWidth < 860 ? { top: '80px', bottom: '46%', x: '16px' }
-  : { top: '96px', right: '412px', left: mode === 'runs' ? '306px' : '92px', bottom: mode === 'rehearse' ? '50px' : '190px' };
+  : { top: '96px', right: '412px', left: mode === 'runs' ? '366px' : '92px', bottom: mode === 'rehearse' ? '50px' : '190px' };
 
 export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | null; editable: boolean }) {
   const [ropes] = useState(() => new Ropes());

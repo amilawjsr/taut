@@ -129,7 +129,7 @@ export function publish({ name, flows: ids, targets, standard }) {
   if (!okId(name)) bad('Name the plugin with lowercase letters, digits and dashes.');
   if (standard) ids = seedFlows.map((f) => f.id);
   if (!ids?.length) bad('Pick at least one flow.');
-  if (!targets?.length || targets.some((t) => !EDITORS[t])) bad('Pick at least one editor.');
+  if (!targets?.length || targets.some((t) => !Object.hasOwn(EDITORS, t))) bad('Pick at least one editor.');
   const packs = store.prefs().packs || {}, had = packs[name];
   targets = [...new Set([...targets, ...Object.keys(had?.installed || {})])]; // keep what is installed up to date
   const flows = standard ? seedFlows.map((f) => compile(layout(f), seedSkills)) : ids.map((id) => {

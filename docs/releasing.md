@@ -1,11 +1,12 @@
 # Releasing
 
 1. In a pull request, change `version` in `package.json` (run `npm install` to update the lock
-   file) and add a section to `CHANGELOG.md`. Merge it.
+   file) add a section to `CHANGELOG.md`, and
+   change the version in the README's install links. Merge it.
 2. Tag it:
 
    ```bash
-   git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2
+   git tag v0.1.0-beta.3 && git push origin v0.1.0-beta.3
    ```
 
 The release workflow builds the npm package, the Python package, both Mac apps and the Windows

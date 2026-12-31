@@ -27,7 +27,7 @@ async function open() {
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => setTimeout(() => app.quit(), 400)); // time for the last edit to be saved
   app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []), { role: 'editMenu' },

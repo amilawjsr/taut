@@ -166,7 +166,7 @@ export function adopt(raw, base) {
 }
 
 export async function ask(task, input, signal) {
-  const make = tasks[task];
+  const make = Object.hasOwn(tasks, task || '') && tasks[task];
   if (!make) throw Object.assign(new Error('Unknown AI task.'), { status: 400 });
   const { prompt, schema } = make(input);
   const { data, used } = await think(prompt, schema, signal);

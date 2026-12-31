@@ -1,6 +1,6 @@
 {
   "name": "taut-studio",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Design coding-agent flows on a canvas, publish them as plugins, and see what every step costs.",
   "type": "module",
   "license": "MIT",

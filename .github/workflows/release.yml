@@ -18,16 +18,26 @@ jobs:
         with: { python-version: "3.13" }
       - name: The tag must match package.json
         if: github.ref_type == 'tag'
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+          grep -q "releases/download/$GITHUB_REF_NAME/" README.md
+          grep -q "^## ${GITHUB_REF_NAME#v}$" CHANGELOG.md
       - run: npm ci
       - run: npm run typecheck && npm test
       - run: |
-          mkdir out && npm pack --pack-destination out
-          pip install build && python -m build --wheel python -o out
-          node scripts/formula.js out/*.tgz && mv Formula/taut.rb out/
-          npm install -g ./out/*.tgz && node scripts/smoke.js taut
+          mkdir out
+          npm pack --pack-destination out
+          pip install build
+          python -m build --wheel python -o out
+          node scripts/formula.js out/*.tgz
+          mv Formula/taut.rb out/
+          npm install -g ./out/*.tgz
+          node scripts/smoke.js taut
+          npm uninstall -g taut-studio
+          pip install out/*.whl
+          node scripts/smoke.js taut
       - uses: actions/upload-artifact@v7
-        with: { name: packages, path: out/ }
+        with: { name: packages, path: out/, if-no-files-found: error }
 
   desktop:
     strategy:
@@ -49,6 +59,11 @@ jobs:
         working-directory: desktop
       - run: node build.js ${{ matrix.args }}
         working-directory: desktop
+      - name: Click through every screen
+        if: matrix.os == 'macos-latest' || runner.os == 'Windows'
+        timeout-minutes: 5
+        working-directory: desktop
+        run: npx electron ui.js
       - name: Open the built app
         timeout-minutes: 2
         env: { ELECTRON_ENABLE_LOGGING: "1" }
