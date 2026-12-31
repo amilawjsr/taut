@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { card, estimate, fmt, fold, outs, problems, tokens } from '../../core/engine.js';
 import { Area, Icon, Pick } from './bits';
-import { askAI, patch, removeNode, setOutcomes, slug, useStore } from './store';
+import { askAI, duplicate, patch, removeNode, setOutcomes, slug, useStore } from './store';
 import type { Flow, FlowNode } from './types';
 
 const WHAT = { start: 'Where every run begins.', step: 'The agent does this part.', check: 'Taut runs this command itself. The agent only hears about failures.', gate: 'The run waits here for your answer.', end: 'The agent reports back and the run closes.' };
@@ -41,7 +41,7 @@ export function Inspector({ flow, node }: { flow: Flow; node: FlowNode }) {
         <Field label="Goal"><Area value={node.goal || ''} onChange={set('goal')} rows={3} placeholder="What must be true when this step is over?" /></Field>
         <form className="ai" onSubmit={(e) => { e.preventDefault(); askAI({ task: 'step', node: node.id, ask }); }}>
           <Area value={ask} onChange={setAsk} placeholder="What should be better? Leave empty for three fresh takes." aria-label="Instruction for the AI" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askAI({ task: 'step', node: node.id, ask }); } }} />
-          <button className="btn weld" disabled={!ai.ready || !node.goal?.trim()} title={ai.ready ? '' : 'Install Claude Code to use this'}><Icon name="spark" size={16} />Get three versions</button>
+          <button className="btn weld" disabled={!ai.ready || !node.goal?.trim()} title={ai.ready ? '' : 'Connect an AI first'}><Icon name="spark" size={16} />Get three versions</button>
         </form>
         <Field label="Rules" hint="One per line. Only what the agent would not do unasked."><Area value={(node.rules || []).join('\n')} onChange={(v) => set('rules')(v ? v.split('\n') : [])} rows={2} /></Field>
         <Field label="Done when"><Area value={node.done || ''} onChange={set('done')} placeholder="Something you could see or run" /></Field>
@@ -85,6 +85,7 @@ export function Inspector({ flow, node }: { flow: Flow; node: FlowNode }) {
       {node.kind !== 'start' && <div className="side-end">
         {node.status === 'approved' ? <span className="ok"><Icon name="ok" size={16} />Approved</span>
           : <button className="btn jade" disabled={issues.some((p: any) => p.level === 'error' && !/leads|thread/.test(p.text))} onClick={() => patch(node.id, { status: 'approved' })}><Icon name="ok" size={16} />Approve</button>}
+        <button className="icon" style={{ marginLeft: 'auto' }} aria-label={`Duplicate ${node.title}`} title="Duplicate" onClick={() => duplicate(node.id)}><Icon name="twin" /></button>
         <button className="icon" aria-label={`Delete ${node.title}`} title="Delete" onClick={() => removeNode(node.id)}><Icon name="trash" /></button>
       </div>}
     </aside>

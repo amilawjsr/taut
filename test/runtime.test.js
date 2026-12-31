@@ -22,7 +22,7 @@ const made = publish({ name: 'taut', flows: ['fix', 'build'], targets: ['claude'
 const plugin = made.out[0].dir;
 
 const env = { ...process.env, TAUT_HOME: home, CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-1' };
-const taut = (args, input = '') => spawnSync(path.join(plugin, 'bin', 'taut'), args, { cwd: work, env, input, encoding: 'utf8' }).stdout.trim();
+const taut = (args, input = '') => spawnSync(path.join(plugin, 'bin', 'taut-run'), args, { cwd: work, env, input, encoding: 'utf8' }).stdout.trim();
 const ref = (t) => t.match(/\[([a-z0-9]{4}\.\d+)\]/)[1];
 
 test('a whole run: subagent step, failing check, retry, finish', () => {

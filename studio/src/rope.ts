@@ -4,7 +4,7 @@ export type Look = 'yarn' | 'chalk' | 'sewing' | 'taut';
 export interface Rope {
   id: string; ax: number; ay: number; bx: number; by: number; back: boolean; look: Look; color: string; width: number;
   gutter?: number | null; lane: number; key: number; born: number; selected: boolean; dim: boolean; label?: HTMLElement | null;
-  p: Float64Array; q: Float64Array; still: number; h: number;
+  p: Float64Array; q: Float64Array; still: number; h: number; intro?: number;
 }
 const N = 20, M = 44, STEPS = 10;
 export const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -68,6 +68,8 @@ export class Ropes {
     }
     r.h = h; r.still = 99;
   }
+  /** Have a thread sew itself in, `wait` ms from now. */
+  intro(id: string, wait: number) { const r = this.all.get(id); if (r && !still) { r.intro = performance.now() + wait; this.awake = true; } }
   /** A small kick, for a thread that has just been pulled tight. */
   pluck(r: Rope, by = 9) { const n = r.p.length / 2; for (let i = 1; i < n - 1; i++) r.p[i * 2 + 1] += Math.sin((i / (n - 1)) * Math.PI) * by; r.still = 0; this.awake = true; }
 
@@ -137,7 +139,14 @@ export function draw(c: CanvasRenderingContext2D, ropes: Ropes, view: { x: numbe
       const m = Math.floor(r.back ? n * (0.5 + (r.lane - 1) * 0.09) : Math.min(n * 0.46, 54 / gap)) * 4;
       r.label.style.transform = `translate(-50%,-50%) translate(${pts[m]}px,${pts[m + 1]}px)`;
     }
-    let upto = n;
+    let upto = n, needle = r.look === 'sewing';
+    if (r.intro) {
+      const f = (now - r.intro) / SEW;
+      if (r.label) r.label.style.opacity = f < 1 ? '0' : '';
+      busy = true;
+      if (f < 0) continue;
+      if (f < 1) { upto = Math.max(2, Math.round(n * (1 - (1 - f) ** 2))); needle = true; } else { r.intro = 0; ropes.pluck(r, 7); }
+    }
     if (r.look === 'sewing') {
       const f = still ? 1 : Math.min(1, (now - r.born) / SEW), ease = f < 0.5 ? 2 * f * f : 1 - (1 - f) ** 2 * 2;
       upto = Math.max(2, Math.round(n * ease));
@@ -169,7 +178,7 @@ export function draw(c: CanvasRenderingContext2D, ropes: Ropes, view: { x: numbe
       ply(gap / 2, ink.shade, 1.2); ply(0, 'rgba(255,255,255,.34)', 1.3);
       c.lineCap = 'round';
     }
-    if (r.look === 'sewing' && upto < n) {
+    if (needle && upto < n) {
       const i = (upto - 1) * 4, x = pts[i], y = pts[i + 1], tx = pts[i + 2], ty = pts[i + 3];
       c.save(); c.translate(x, y); c.rotate(Math.atan2(ty, tx));
       c.fillStyle = ink.needle; c.beginPath(); c.moveTo(38, 0); c.quadraticCurveTo(8, -3.4, -4, -2.6); c.quadraticCurveTo(-7, 0, -4, 2.6); c.quadraticCurveTo(8, 3.4, 38, 0); c.fill();

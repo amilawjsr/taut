@@ -1,0 +1,116 @@
+# Push a tag like v0.1.0-beta.1 and everything is built, tried out and released.
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - name: The tag must match package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run typecheck && npm test
+      - run: |
+          mkdir out && npm pack --pack-destination out
+          pip install build && python -m build --wheel python -o out
+          node scripts/formula.js out/*.tgz && mv Formula/taut.rb out/
+          npm install -g ./out/*.tgz && node scripts/smoke.js taut
+      - uses: actions/upload-artifact@v7
+        with: { name: packages, path: out/ }
+
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, args: --arm64, app: release/mac-arm64/Taut.app/Contents/MacOS/Taut }
+          - { os: macos-15-intel, args: --x64, app: release/mac/Taut.app/Contents/MacOS/Taut }
+          - { os: windows-latest, args: --x64, app: release/win-unpacked/Taut.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: "**/package-lock.json" }
+      - run: npm ci && npm run build
+      - run: npm ci
+        working-directory: desktop
+      - run: node build.js ${{ matrix.args }}
+        working-directory: desktop
+      - name: Open the built app
+        run: |
+          export HOME="$RUNNER_TEMP/home" USERPROFILE="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          "${{ matrix.app }}" --smoke="$RUNNER_TEMP/seen.json" || { cat "$RUNNER_TEMP/seen.json"; exit 1; }
+          cat "$RUNNER_TEMP/seen.json"
+      - name: Run the Windows installer, then open what it installed
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem release/Taut-*.exe | Select-Object -First 1
+          Start-Process $exe.FullName -ArgumentList '/S' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\taut-desktop\Taut.exe"
+          if (!(Test-Path $app)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Taut.exe | Format-List FullName; throw "Not installed at $app" }
+          $p = Start-Process $app -ArgumentList "--smoke=$env:RUNNER_TEMP\installed.json" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\installed.json"; exit $p.ExitCode
+      - uses: actions/upload-artifact@v7
+        with: { name: "desktop-${{ matrix.os }}", path: "release/Taut-*.dmg\nrelease/Taut-*.exe", if-no-files-found: error }
+
+  release:
+    needs: [packages, desktop]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: out, merge-multiple: true }
+      - run: |
+          cd out && sha256sum -- * > SHA256SUMS.txt && cd ..
+          node -e 'const s=require("fs").readFileSync("CHANGELOG.md","utf8"),v=process.env.GITHUB_REF_NAME.slice(1);process.stdout.write(s.split(/^## /m).find((p)=>p.startsWith(v))?.split("\n").slice(1).join("\n").trim()||"")' > notes.md
+          case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; *) pre=() ;; esac
+          gh release create "$GITHUB_REF_NAME" out/* --title "Taut ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag "${pre[@]}"
+        env: { GH_TOKEN: "${{ github.token }}" }
+
+  # Each registry is off until its variable is set. See docs/releasing.md.
+  npm:
+    needs: release
+    if: vars.PUBLISH_NPM == 'true'
+    runs-on: ubuntu-latest
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, registry-url: "https://registry.npmjs.org" }
+      - uses: actions/download-artifact@v8
+        with: { name: packages }
+      - run: case "$GITHUB_REF_NAME" in *-*) t=beta ;; *) t=latest ;; esac; npm publish ./taut-studio-*.tgz --access public --tag "$t"
+
+  pypi:
+    needs: release
+    if: vars.PUBLISH_PYPI == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: packages }
+      - run: mkdir dist && mv ./*.whl dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  homebrew:
+    needs: release
+    if: vars.PUBLISH_HOMEBREW == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { repository: "${{ github.repository_owner }}/homebrew-taut", ssh-key: "${{ secrets.TAP_KEY }}" }
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: new }
+      - run: |
+          mkdir -p Formula && mv new/taut.rb Formula/ && rm -r new && git add Formula
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "taut ${GITHUB_REF_NAME#v}" && git push

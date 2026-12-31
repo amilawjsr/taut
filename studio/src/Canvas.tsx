@@ -3,11 +3,12 @@ import { EdgeLabelRenderer, Handle, Position, NodeChangeset, ReactFlow, useReact
 import { fmt, outs } from '../../core/engine.js';
 import { isBack, isReturn, SIZE } from '../../core/layout.js';
 import { Icon } from './bits';
+import { Cloth, ripple } from './Cloth';
 import { KIND_COLOR, threadColor } from './Mini';
-import { draw, Ropes, type Look } from './rope';
-import { addNode, connect, edit, removeEdge, removeNode, useStore } from './store';
+import { draw, Ropes, SEW, still, type Look } from './rope';
+import { addNode, connect, duplicate, edit, insertNode, removeEdge, removeNode, useStore } from './store';
 import { cssVar, useTheme } from './theme';
-import type { Flow, FlowNode } from './types';
+import type { Flow, FlowNode, Kind } from './types';
 import { Weave } from './Weave';
 
 /** What a run (real or rehearsed) has done so far, as the canvas shows it. */
@@ -15,7 +16,7 @@ export interface Trail {
   now: string | null; seen: Record<string, { visits: number; used: number; ms: number; failed?: boolean }>;
   edges: Record<string, { count: number; width: number }>; sewing: string | null; key: number; live?: boolean; tokens?: boolean;
 }
-const Ctx = createContext<{ flow: Flow; trail: Trail | null; ropes: Ropes; edit: boolean }>(null as any);
+const Ctx = createContext<{ flow: Flow; trail: Trail | null; ropes: Ropes; edit: boolean; more: (edge: string, e: React.MouseEvent) => void }>(null as any);
 
 const nodeText = (n: FlowNode) => [n.title, n.goal, n.done, ...(n.rules || []), n.where, n.tier].join('|');
 
@@ -27,13 +28,14 @@ const FlowNodeView = memo(function FlowNodeView({ id, selected }: NodeProps) {
   const seen = trail?.seen[id], here = trail?.now === id;
   const exits = outs(n), [w, h] = SIZE[n.kind];
   const cls = ['node', n.kind, selected && 'sel', n.status !== 'approved' && !trail && 'draft', trail && !seen && 'unseen', here && 'here', here && trail?.live && 'live'].filter(Boolean).join(' ');
+  const size = { width: w, height: h };
   const ports = <>
     {n.kind !== 'start' && <Handle type="target" position={Position.Left} isConnectable={edit} />}
     {n.kind !== 'end' && exits.map((o, i) => <Handle key={o.id} id={o.id} type="source" position={Position.Right} isConnectable={edit} style={{ top: `${((i + 1) / (exits.length + 1)) * 100}%`, ['--c' as any]: `var(${threadColor(flow, id, o.id)})` }} />)}
   </>;
 
   if (n.kind === 'start' || n.kind === 'end') return (
-    <div className={cls} style={{ width: w, height: h }}>
+    <div className={cls} style={size}>
       <svg viewBox="0 0 112 112" aria-hidden>
         {n.kind === 'start' ? <>
           <circle cx="56" cy="50" r="38" className="disc" />
@@ -52,7 +54,7 @@ const FlowNodeView = memo(function FlowNodeView({ id, selected }: NodeProps) {
   const used = seen?.used || 0;
   const fill = trail ? (n.budget && trail.tokens ? used / n.budget : seen ? 1 : 0) : 1;
   return (
-    <div className={cls} style={{ width: w, height: h }}>
+    <div className={cls} style={size}>
       {n.status !== 'approved' && !trail && <svg className="baste" aria-hidden><rect x="1.500" y="1.500" width={w - 3} height={h - 3} rx="13" /></svg>}
       <header>{n.kind === 'gate' && <Icon name="gate" size={17} />}<b>{n.title}</b>{seen && seen.visits > 1 && <span className="times">×{seen.visits}</span>}</header>
       {n.kind === 'step' && <>
@@ -76,7 +78,7 @@ const FlowNodeView = memo(function FlowNodeView({ id, selected }: NodeProps) {
 });
 
 function Thread({ id, source, target, sourceX, sourceY, targetX, targetY, sourceHandleId, selected }: EdgeProps) {
-  const { flow, trail, ropes, edit } = useContext(Ctx);
+  const { flow, trail, ropes, edit, more } = useContext(Ctx);
   const theme = useTheme();
   const label = useRef<HTMLDivElement>(null);
   const back = isBack(flow, { from: source, to: target });
@@ -100,7 +102,7 @@ function Thread({ id, source, target, sourceX, sourceY, targetX, targetY, source
     <path d={gutter != null ? `M${sourceX} ${sourceY}C${sourceX + 50} ${sourceY} ${sourceX + 50} ${gutter} ${sourceX} ${gutter}L${targetX} ${gutter}C${targetX - 50} ${gutter} ${targetX - 50} ${targetY} ${targetX} ${targetY}` : `M${sourceX} ${sourceY}Q${(sourceX + targetX) / 2} ${(sourceY + targetY) / 2 + h * 2} ${targetX} ${targetY}`} fill="none" stroke="transparent" strokeWidth={24} className="react-flow__edge-interaction" data-theme={theme} />
     <EdgeLabelRenderer>
       <div ref={label} className={`tag ${selected ? 'sel' : ''} ${many || selected ? '' : 'bare'} ${look === 'chalk' ? 'faint' : ''}`} style={{ ['--c' as any]: `var(${threadColor(flow, source, sourceHandleId || '')})` }}>
-        {many && sourceHandleId}{selected && edit && <button aria-label="Cut this thread" onClick={() => removeEdge(id)}><Icon name="close" size={12} /></button>}
+        {many && sourceHandleId}{selected && edit && <button aria-label="Add a step here" title="Add a step here" onClick={(e) => more(id, e)}><Icon name="plus" size={14} /></button>}{selected && edit && <button title="Cut this thread" aria-label="Cut this thread" onClick={() => removeEdge(id)}><Icon name="close" size={12} /></button>}
       </div>
     </EdgeLabelRenderer>
   </>;
@@ -131,15 +133,51 @@ function ThreadLayer({ ropes }: { ropes: Ropes }) {
   return <canvas ref={ref} className="threads" aria-hidden />;
 }
 
+function Ground({ flow }: { flow: Flow }) {
+  const { viewportStore } = useReactFlowStoreApi(), rf = useReactFlow();
+  return <Cloth view={() => { const [x, y, zoom] = viewportStore.getState().transform; return { x, y, zoom }; }}
+    boxes={() => rf.getNodes().map((n) => { const w = (n.width || 0) / 2, h = (n.height || 0) / 2, k = flow.nodes.find((x) => x.id === n.id)?.kind, round = k === 'start' || k === 'end'; return [n.position.x + w, n.position.y + h - (round ? 6 : 0), round ? 38 : w, round ? 38 : h]; })} />;
+}
+
+/** When each node lands and each thread is sewn, walking out from the start. */
+function choreograph(flow: Flow) {
+  const depth: Record<string, number> = {}, line = [flow.nodes.find((n) => n.kind === 'start')?.id || ''];
+  depth[line[0]] = 0;
+  for (const id of line) for (const e of flow.edges) if (e.from === id && depth[e.to] === undefined) { depth[e.to] = depth[id] + 1; line.push(e.to); }
+  const beat = Math.min(170, 1300 / Math.max(1, ...Object.values(depth)));
+  return Object.fromEntries(flow.nodes.map((n) => [n.id, Math.round((depth[n.id] ?? 0) * beat)]));
+}
+
+const KINDS: [Kind, string, string][] = [['step', 'Step', 'The agent does something'], ['check', 'Check', 'A command must pass'], ['gate', 'Gate', 'You decide'], ['end', 'Finish', 'The run ends here']];
+function KindMenu({ at, onPick, onClose, inside }: { at: { x: number; y: number }; onPick: (k: Kind) => void; onClose: () => void; inside: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.querySelector('button')?.focus(); const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
+  return <><div className="shut" onPointerDown={onClose} /><div ref={ref} className="panel kinds" role="menu" aria-label="Add" style={{ left: Math.min(at.x, innerWidth - 250), top: Math.min(at.y, innerHeight - 250) }}>
+    {KINDS.filter(([k]) => !inside || k !== 'end').map(([k, t, d]) => <button key={k} role="menuitem" className={k} onClick={() => onPick(k)}><Icon name={k} /><b>{t}</b><small>{d}</small></button>)}
+  </div></>;
+}
+
 const nodeTypes = { n: FlowNodeView }, edgeTypes = { t: Thread };
 
 /** Keep the flow clear of the panels that float over the cloth. */
 const room = (mode: string): any => innerWidth < 860 ? { top: '80px', bottom: '46%', x: '16px' }
-  : { top: '96px', right: '412px', left: mode === 'runs' ? '306px' : '32px', bottom: mode === 'rehearse' ? '50px' : '136px' };
+  : { top: '96px', right: '412px', left: mode === 'runs' ? '306px' : '92px', bottom: mode === 'rehearse' ? '50px' : '190px' };
 
 export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | null; editable: boolean }) {
   const [ropes] = useState(() => new Ropes());
   const sel = useStore((s) => s.sel), fit = useStore((s) => s.fit), mode = useStore((s) => s.mode);
+  const [intro, setIntro] = useState<Record<string, number> | null>(() => (still ? null : choreograph(flow)));
+  const [menu, setMenu] = useState<{ x: number; y: number; edge?: string; from?: { node: string; out: string }; at?: { x: number; y: number } } | null>(null);
+  // Opening a flow lays it out by hand: nodes land, then the needle joins them.
+  useEffect(() => {
+    if (!intro) return;
+    const LEAD = 60, timers = flow.nodes.map((n) => setTimeout(() => ripple((n.x || 0) + SIZE[n.kind][0] / 2, (n.y || 0) + SIZE[n.kind][1] / 2, 0.4), LEAD + intro[n.id] + 330));
+    for (const e of flow.edges) ropes.intro(e.id, LEAD + Math.max(intro[e.from], intro[e.to]) + 260);
+    timers.push(setTimeout(() => setIntro(null), LEAD + Math.max(...Object.values(intro)) + 260 + SEW));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  const lean = useRef({ x: 0, a: 0 });
+  const tilt = (id: string, a: number | null) => { const n = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .node`); if (n && !still) { n.style.rotate = a ? `${a}deg` : ''; n.classList.toggle('held', a != null); } };
   const rf = useReactFlow(), from = useRef<{ node: string; out: string } | null>(null);
   const shape = useCallback((f: Flow) => f.nodes.map((n) => ({
     id: n.id, type: 'n', position: { x: n.x || 0, y: n.y || 0 }, width: SIZE[n.kind][0], height: SIZE[n.kind][1], data: {}, deletable: n.kind !== 'start', ariaLabel: `${n.kind}: ${n.title}`,
@@ -149,12 +187,15 @@ export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | n
   useEffect(() => { setNodes(shape(flow)); }, [flow, shape]);
   useEffect(() => { setCut(null); }, [flow.id, mode]);
   const edges = useMemo(() => flow.edges.map((e) => ({ id: e.id, type: 't', source: e.from, sourceHandle: e.out, target: e.to, selected: e.id === cut })), [flow.edges, cut]);
-  const shown = useMemo(() => nodes.map((n) => ({ ...n, selected: n.id === sel })), [nodes, sel]);
-  useEffect(() => { const t = setTimeout(() => rf.fitView({ padding: room(mode), duration: 500, maxZoom: 1.05 }), 60); return () => clearTimeout(t); }, [fit, flow.id, mode, rf]);
+  // The whole node slides, ports and all, so its threads are measured where they will end up.
+  const shown = useMemo(() => nodes.map((n) => ({ ...n, selected: n.id === sel, ...(intro && { className: 'enter', style: { ['--wait']: `${60 + (intro[n.id] || 0)}ms` } }) })), [nodes, sel, intro]);
+  const fitted = useRef(false);
+  useEffect(() => { if (!fitted.current) { fitted.current = true; return; } const t = setTimeout(() => rf.fitView({ padding: room(mode), duration: 500, maxZoom: 1.05 }), 60); return () => clearTimeout(t); }, [fit, flow.id, mode, rf]);
 
   return (
-    <Ctx.Provider value={useMemo(() => ({ flow, trail, ropes, edit: editable }), [flow, trail, ropes, editable])}>
+    <Ctx.Provider value={useMemo(() => ({ flow, trail, ropes, edit: editable, more: (edge: string, e: React.MouseEvent) => setMenu({ x: e.clientX, y: e.clientY + 12, edge }) }), [flow, trail, ropes, editable])}>
       <ReactFlow
+        fitView fitViewOptions={{ padding: room(mode), maxZoom: 1.05 }}
         nodes={shown} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} minZoom={0.2} maxZoom={1.8} panOnScroll zoomOnDoubleClick={false}
         nodesDraggable={editable} nodesConnectable={editable} edgesFocusable={editable} connectionRadius={36}
         deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
@@ -163,22 +204,30 @@ export function Canvas({ flow, trail, editable }: { flow: Flow; trail: Trail | n
           if (moved.length) setNodes((ns) => { const set = new NodeChangeset(); set.add(moved); return set.applyTo(ns); });
           for (const c of ch) if (c.type === 'remove') removeNode(c.id); else if (c.type === 'select' && c.selected) { useStore.setState({ sel: c.id }); setCut(null); }
         }}
-        onNodeDragStop={(_, __, moved) => edit((f) => ({ ...f, nodes: f.nodes.map((n) => { const m = moved.find((x) => x.id === n.id); return m ? { ...n, x: Math.round(m.position.x), y: Math.round(m.position.y) } : n; }) }))}
+        onNodeDragStart={(e: any, n) => { lean.current = { x: e.clientX, a: 0 }; tilt(n.id, 0); }}
+        onNodeDrag={(e: any, n) => { const l = lean.current; l.a = Math.max(-7, Math.min(7, l.a * 0.8 + (e.clientX - l.x) * 0.22)); l.x = e.clientX; tilt(n.id, l.a); }}
+        onNodeDragStop={(_, n, moved) => { tilt(n.id, null); ripple(n.position.x + (n.width || 0) / 2, n.position.y + (n.height || 0) / 2, 0.8); edit((f) => ({ ...f, nodes: f.nodes.map((n) => { const m = moved.find((x) => x.id === n.id); return m ? { ...n, x: Math.round(m.position.x), y: Math.round(m.position.y) } : n; }) })); }}
         onEdgesChange={(ch) => { for (const c of ch) if (c.type === 'remove') removeEdge(c.id); }}
         onEdgeClick={(_, e) => { if (editable) { setCut(e.id); useStore.setState({ sel: null }); } }}
-        onPaneClick={() => { setCut(null); useStore.setState({ sel: null }); }}
+        onPaneClick={(e) => { const p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }); ripple(p.x, p.y, 0.6); setCut(null); useStore.setState({ sel: null }); }}
         onConnectStart={(_, p) => { from.current = p.handleType === 'source' ? { node: p.nodeId!, out: p.handleId! } : null; }}
         onConnect={(c) => { connect(c.source!, c.sourceHandle!, c.target!); from.current = null; }}
         onConnectEnd={(ev: any, st) => {
-          // Dropping a thread on empty cloth adds the next step there.
-          if (!st.isValid && from.current && !st.toNode) { const p = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }); addNode('step', { x: p.x, y: p.y - 74 }, from.current); }
+          // Dropping a thread on empty cloth asks what should come next.
+          if (!st.isValid && from.current && !st.toNode) { const p = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }); setMenu({ x: ev.clientX, y: ev.clientY, from: from.current, at: { x: p.x, y: p.y - 56 } }); }
           from.current = null;
         }}
         connectionLineStyle={{ stroke: 'var(--weld)', strokeWidth: 4, strokeLinecap: 'round' }}
       >
-        <ThreadLayer ropes={ropes} />
+        <Ground flow={flow} /><ThreadLayer ropes={ropes} />
       </ReactFlow>
+      <div className="panel zoom">
+        <button className="icon" aria-label="Zoom in" onClick={() => rf.zoomIn({ duration: 200 })}><Icon name="plus" /></button>
+        <button className="icon" aria-label="Zoom out" onClick={() => rf.zoomOut({ duration: 200 })}><Icon name="minus" /></button>
+        <button className="icon" aria-label="Show everything" onClick={() => useStore.setState((s) => ({ fit: s.fit + 1 }))}><Icon name="fit" /></button>
+      </div>
+      {menu && <KindMenu at={menu} inside={!!menu.edge} onClose={() => setMenu(null)} onPick={(k) => { if (menu.edge) insertNode(k, menu.edge); else addNode(k, menu.at!, menu.from); setMenu(null); setCut(null); }} />}
     </Ctx.Provider>
   );
 }
-export { KIND_COLOR };
+export { duplicate, KIND_COLOR };

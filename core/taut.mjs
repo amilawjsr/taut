@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // The runtime that ships inside every published plugin. It holds the flow, so
 // the agent does not have to: one card in, one command out.
-// Everything it writes stays under ~/.taut (or $TAUT_HOME).
+// Everything it writes stays under ~/.taut (or $TAUT_HOME). Some editors sandbox
+// commands and refuse that; then runs go to a private folder in the temp
+// directory, which the studio reads too.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,8 +13,7 @@ import { card, digest, fold, newSkills, nodeOf, outs, route, tokens } from './en
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.TAUT_HOME || path.join(os.homedir(), '.taut');
-const RUNS = path.join(HOME, 'runs');
-const ACTIVE = path.join(HOME, 'active');
+const SPARE = path.join(os.tmpdir(), `taut-${os.userInfo().username.replace(/[^\w-]/g, '')}`);
 const SELF = process.env.TAUT_SELF || `node "${fileURLToPath(import.meta.url)}"`;
 const SAFE = /^[a-z0-9][a-z0-9-]*$/i;
 
@@ -20,7 +21,25 @@ class Say extends Error {}
 const stop = (text) => { throw new Say(text); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
-const runFile = (id) => (SAFE.test(id || '') ? path.join(RUNS, `${id}.jsonl`) : stop('That is not a run id.'));
+function runFile(id) {
+  if (!SAFE.test(id || '')) stop('That is not a run id.');
+  const [main, spare] = [HOME, SPARE].map((d) => path.join(d, 'runs', `${id}.jsonl`));
+  return !fs.existsSync(main) && fs.existsSync(spare) ? spare : main;
+}
+/** Which run a session has open. Kept beside the run, so both survive a sandbox. */
+const mark = (s, id, dir = path.dirname(runFile(id))) => { const a = path.join(dir, '..', 'active'); fs.mkdirSync(a, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(a, s), id); };
+const marks = (s) => [HOME, SPARE].map((d) => path.join(d, 'active', s));
+
+/** Where a new run can be written. Trying is the only honest test inside a sandbox. */
+function room() {
+  for (const d of [HOME, SPARE]) try {
+    const dir = path.join(d, 'runs'), probe = path.join(dir, `.${process.pid}`);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(probe, ''); fs.rmSync(probe);
+    if (d === SPARE && process.getuid && fs.statSync(d).uid !== process.getuid()) continue;
+    return dir;
+  } catch { /* try the next one */ }
+  return stop(`Taut cannot write to ${HOME} from here. Allow this command to run outside the sandbox.`);
+}
 function load(id) {
   const f = runFile(id);
   if (!fs.existsSync(f)) stop(`There is no run “${id}”. Run: ${SELF} status`);
@@ -53,7 +72,7 @@ function enter(s, node) {
 
 function close(s, status) {
   log(s.id, { e: 'end', status });
-  if (s.session) fs.rmSync(path.join(ACTIVE, s.session), { force: true });
+  if (s.session) for (const f of marks(s.session)) if (fs.existsSync(f)) try { fs.rmSync(f); } catch { /* sandboxed: a finished run is ignored anyway */ }
 }
 
 function check(node, cwd) {
@@ -112,12 +131,13 @@ const at = (ref) => { const [id, seq] = (ref || '').split('.'); return { id, seq
 const commands = {
   async start([name]) {
     const { flow } = findFlow(name);
-    fs.mkdirSync(RUNS, { recursive: true }); fs.mkdirSync(ACTIVE, { recursive: true });
+    const dir = room();
     let id;
     do id = Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstvwxyz23456789'[Math.floor(Math.random() * 30)]).join(''); while (fs.existsSync(runFile(id)));
+    fs.writeFileSync(path.join(dir, `${id}.jsonl`), '');
     const session = process.env.CLAUDE_CODE_SESSION_ID || '';
     log(id, { e: 'start', run: id, v: 1, cwd: process.cwd(), session: SAFE.test(session) ? session : '', host: process.env.CLAUDECODE ? 'claude' : 'other', flow });
-    if (SAFE.test(session)) fs.writeFileSync(path.join(ACTIVE, session), id);
+    if (SAFE.test(session)) mark(session, id);
     const first = flow.nodes.find((n) => n.kind === 'start');
     log(id, { e: 'enter', seq: 0, node: first.id }); log(id, { e: 'leave', node: first.id, out: 'go' });
     return settle(id);
@@ -158,11 +178,11 @@ const commands = {
     return notes.map((n) => `${n.title}: ${n.text}`).join('\n') || 'Nothing has been handed on yet.';
   },
 
-  allow([id]) { log(id, { e: 'allow' }); const s = load(id); if (s.session) fs.writeFileSync(path.join(ACTIVE, s.session), id); return settle(id); },
+  allow([id]) { log(id, { e: 'allow' }); const s = load(id); if (s.session) mark(s.session, id); return settle(id); },
   stop([id]) { const s = load(id); if (s.status === 'running') close(s, 'stopped'); return `[${id}] Stopped.`; },
 
   status() {
-    const list = fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((f) => f.endsWith('.jsonl')) : [];
+    const list = [HOME, SPARE].flatMap((d) => { try { return fs.readdirSync(path.join(d, 'runs')).filter((f) => f.endsWith('.jsonl')); } catch { return []; } });
     const open = list.map((f) => load(f.slice(0, -6))).filter((s) => s.status === 'running' && s.cwd === process.cwd());
     return open.map((s) => `[${s.id}] ${s.flow.name}: at “${nodeOf(s.flow, s.node)?.title}”. Continue: ${SELF} next ${s.id}`).join('\n') || 'No open runs in this folder.';
   },
@@ -171,8 +191,8 @@ const commands = {
   hook([kind]) {
     const input = JSON.parse(stdin() || '{}');
     if (!SAFE.test(input.session_id || '')) return '';
-    const f = path.join(ACTIVE, input.session_id);
-    if (!fs.existsSync(f)) return '';
+    const f = marks(input.session_id).find((x) => fs.existsSync(x));
+    if (!f) return '';
     const s = load(fs.readFileSync(f, 'utf8').trim());
     if (kind === 'human') { log(s.id, { e: 'human' }); return ''; }
     if (s.status !== 'running') return '';

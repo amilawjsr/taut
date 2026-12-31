@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { problems, tokens } from '../core/engine.js';
+import { layout } from '../core/layout.js';
+import { flows as seedFlows } from '../seed/flows.js';
+import { skills as seedSkills } from '../seed/skills.js';
+import { EDITORS } from './editors.js';
 import { HOME, okId, store, writeJson } from './store.js';
+import { nodeCommand } from './sys.js';
 
 const CORE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'core');
 const oneLine = (s) => JSON.stringify((s || '').replace(/\s+/g, ' ').trim());
 const PROTOCOL = 'Each card is one step. Do only that step, then run the command at its end; it prints the next card. Go on until a card says Finished.';
 
-export const TARGETS = {
-  claude: { name: 'Claude Code', call: (p, f) => `/${p}:${f}` },
-  codex: { name: 'Codex', dir: '.agents/skills', call: (p, f) => `$${p}-${f}` },
-  cursor: { name: 'Cursor', dir: '.cursor/skills', call: (p, f) => `/${p}-${f}` },
-  copilot: { name: 'GitHub Copilot', dir: '.github/skills', call: (p, f) => `/${p}-${f}` },
-  antigravity: { name: 'Antigravity', dir: '.agents/skills', call: (p, f) => `/${p}-${f}` },
-};
+/** Taut's own flows, exactly as they ship. Everything a person makes gets another name. */
+export const STANDARD = 'taut';
 
 function runtime(to) {
   fs.mkdirSync(to, { recursive: true });
@@ -25,8 +25,8 @@ function runtime(to) {
 }
 
 /** The flow as the runtime wants it: no canvas data, skills folded in. */
-export function compile(flow) {
-  const lib = Object.fromEntries(store.skills().map((s) => [s.id, { name: s.name, body: s.body }]));
+export function compile(flow, skills = store.skills()) {
+  const lib = Object.fromEntries(skills.map((s) => [s.id, { name: s.name, body: s.body }]));
   const used = new Set(flow.nodes.flatMap((n) => n.skills || []));
   return {
     ...flow,
@@ -35,7 +35,13 @@ export function compile(flow) {
   };
 }
 
-const hook = (kind) => [{ type: 'command', command: `node "\${CLAUDE_PLUGIN_ROOT}/runtime/taut.mjs" hook ${kind}`, timeout: 10 }];
+// Prefers the user's Node; without one, borrows the copy inside Taut.
+const LAUNCH = `#!/bin/sh
+here="$(dirname "$0")"
+node="$(command -v node || echo "\${TAUT_HOME:-$HOME/.taut}/bin/node")"
+TAUT_SELF=taut-run exec "$node" "$here/../runtime/taut.mjs" "$@"
+`;
+const hook = (kind) => [{ type: 'command', command: `sh "\${CLAUDE_PLUGIN_ROOT}/bin/taut-run" hook ${kind}`, timeout: 10 }];
 
 function claude(root, pack, flows) {
   const dir = path.join(root, pack.name);
@@ -56,7 +62,7 @@ function claude(root, pack, flows) {
     },
   });
   fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'bin', 'taut'), '#!/bin/sh\nTAUT_SELF=taut exec node "$(dirname "$0")/../runtime/taut.mjs" "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'bin', 'taut-run'), LAUNCH, { mode: 0o755 });
   for (const f of flows) {
     writeJson(path.join(dir, 'flows', `${f.id}.json`), { flow: f });
     const at = path.join(dir, 'skills', f.id);
@@ -73,7 +79,7 @@ Coding flows for Claude Code, designed and published with Taut. Each one gives t
 
 ${flows.map((f) => `- \`/${pack.name}:${f.id} <task>\`: ${f.about}`).join('\n')}
 
-Needs Node.js 20 or newer. Run logs are written to \`~/.taut\` on your machine and are not sent anywhere. These commands run without asking first: ${[...new Set(flows.flatMap((f) => f.nodes.filter((n) => n.kind === 'check').map((n) => `\`${n.command}\``)))].join(', ') || 'none'}.
+Needs Node.js 20 or newer, or the Taut app. Run logs are written to \`~/.taut\` on your machine and are not sent anywhere. These commands run without asking first: ${[...new Set(flows.flatMap((f) => f.nodes.filter((n) => n.kind === 'check').map((n) => `\`${n.command}\``)))].join(', ') || 'none'}.
 `;
 
 export const claudeSkill = (f) => `---
@@ -81,15 +87,17 @@ name: ${f.id}
 description: ${oneLine(f.about)}
 argument-hint: "[task]"
 disable-model-invocation: true
-allowed-tools: Bash(taut *) Bash("\${CLAUDE_PLUGIN_ROOT}/bin/taut" *)
+allowed-tools: Bash(taut-run *) Bash("\${CLAUDE_PLUGIN_ROOT}/bin/taut-run" *)
 ---
 Task: $ARGUMENTS
 
 ${PROTOCOL}
 
-!\`"\${CLAUDE_PLUGIN_ROOT}/bin/taut" start ${f.id}\`
+!\`"\${CLAUDE_PLUGIN_ROOT}/bin/taut-run" start ${f.id}\`
 `;
 
+/** Installing swaps this for the real path; a copy in a project keeps the words. */
+export const FOLDER = "<this skill's folder>";
 const agentSkill = (name, f) => `---
 name: ${name}
 description: ${oneLine(`${f.about} Use only when the user asks for ${name}.`)}
@@ -97,11 +105,11 @@ disable-model-invocation: true
 ---
 ${PROTOCOL}
 
-Get the first card, from the user's project folder: \`node "<this skill's folder>/runtime/taut.mjs" start ${f.id}\`
+Get the first card, from the user's project folder: \`${nodeCommand()} "${FOLDER}/runtime/taut.mjs" start ${f.id}\`
 `;
 
 function agents(root, target, pack, flows) {
-  const base = path.join(root, TARGETS[target].dir);
+  const base = path.join(root, EDITORS[target].project);
   for (const f of flows) {
     const name = `${pack.name}-${f.id}`, dir = path.join(base, name);
     runtime(path.join(dir, 'runtime'));
@@ -116,12 +124,15 @@ function agents(root, target, pack, flows) {
   return base;
 }
 
-export function publish({ name, flows: ids, targets }) {
+export function publish({ name, flows: ids, targets, standard }) {
   const bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
   if (!okId(name)) bad('Name the plugin with lowercase letters, digits and dashes.');
+  if (standard) ids = seedFlows.map((f) => f.id);
   if (!ids?.length) bad('Pick at least one flow.');
-  if (!targets?.length || targets.some((t) => !TARGETS[t])) bad('Pick at least one editor.');
-  const flows = ids.map((id) => {
+  if (!targets?.length || targets.some((t) => !EDITORS[t])) bad('Pick at least one editor.');
+  const packs = store.prefs().packs || {}, had = packs[name];
+  targets = [...new Set([...targets, ...Object.keys(had?.installed || {})])]; // keep what is installed up to date
+  const flows = standard ? seedFlows.map((f) => compile(layout(f), seedSkills)) : ids.map((id) => {
     const f = store.flow(id) || bad(`There is no flow called “${id}”.`);
     const p = problems(f).find((x) => x.level === 'error');
     if (p) bad(`${f.name}: ${p.text}`);
@@ -138,8 +149,7 @@ export function publish({ name, flows: ids, targets }) {
     return { ...c, version };
   });
 
-  const packs = store.prefs().packs || {};
-  const n = (packs[name]?.n || 0) + 1;
+  const n = (had?.n || 0) + 1;
   const pack = { name, version: `1.0.${n}` };
   const root = path.join(HOME, 'plugins', name);
   fs.rmSync(root, { recursive: true, force: true });
@@ -153,14 +163,14 @@ export function publish({ name, flows: ids, targets }) {
     const dir = t === 'claude' ? claude(at, pack, flows) : agents(at, t, pack, flows);
     const install = t === 'claude'
       ? [`claude plugin marketplace add ${q(at)}`, `claude plugin install ${name}@${name}-local`]
-      : [`mkdir -p ${TARGETS[t].dir} && cp -R ${q(dir)}/. ${TARGETS[t].dir}/`];
+      : [`mkdir -p ${EDITORS[t].project} && cp -R ${q(dir)}/. ${EDITORS[t].project}/`];
     return {
-      target: t, name: TARGETS[t].name, dir, install,
+      target: t, name: EDITORS[t].name, dir, install,
       try: t === 'claude' ? `claude --plugin-dir ${q(dir)}` : null,
-      call: flows.map((f) => TARGETS[t].call(name, f.id)),
+      call: flows.map((f) => EDITORS[t].call(name, f.id)),
       idle: t === 'claude' || t === 'codex' ? 0 : tokens(flows.map((f) => `${name}-${f.id}: ${f.about}`).join('\n')),
     };
   });
-  store.savePrefs({ packs: { ...packs, [name]: { n, flows: ids, targets, at: Date.now() } } });
+  store.savePrefs({ packs: { ...packs, [name]: { n, flows: ids, targets, at: Date.now(), standard: !!standard, installed: had?.installed || {} } } });
   return { name, out, commands: flows.flatMap((f) => f.nodes.filter((x) => x.kind === 'check').map((x) => ({ flow: f.name, title: x.title, command: x.command }))) };
 }

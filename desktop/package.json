@@ -1,0 +1,38 @@
+{
+  "name": "taut-desktop",
+  "productName": "Taut",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Design how your coding agent works, then install it in your editor.",
+  "author": "Taut contributors",
+  "license": "MIT",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.amilawjsr.taut",
+    "productName": "Taut",
+    "asar": false,
+    "npmRebuild": false,
+    "publish": null,
+    "directories": { "output": "../release", "buildResources": "." },
+    "files": ["main.js", "package.json"],
+    "extraResources": [
+      { "from": "..", "to": "taut", "filter": ["package.json", "LICENSE", "core/**", "server/**", "seed/**", "studio/dist/**"] }
+    ],
+    "icon": "icon.png",
+    "electronLanguages": ["en"],
+    "artifactName": "Taut-${version}-${os}-${arch}.${ext}",
+    "mac": { "category": "public.app-category.developer-tools", "target": ["dmg"], "identity": "-", "hardenedRuntime": false },
+    "dmg": { "title": "Taut", "backgroundColor": "#182044", "iconSize": 116, "window": { "width": 560, "height": 340 }, "contents": [{ "x": 150, "y": 160 }, { "x": 410, "y": 160, "type": "link", "path": "/Applications" }] },
+    "win": { "target": ["nsis"] },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false }
+  }
+}

@@ -1,21 +1,67 @@
 # Taut
 
-Draw how your coding agent should work. Publish it as a plugin. See what every step costs.
+Draw how your coding agent should work. Install it in the editor you already use. See what every
+step costs.
 
-Taut is a local studio for coding-agent flows. You lay out steps on a canvas, let AI propose
-versions of each one, approve the ones you like, and publish the result for Claude Code, Codex,
-Antigravity, GitHub Copilot or Cursor.
+![A flow on the Taut canvas](docs/img/canvas.jpg)
 
-## Start
+## Install
 
-You need Node 20 or newer. For AI drafting, you also need Claude Code installed and signed in.
+**As an app.** Download it from [Releases](https://github.com/amilawjsr/taut/releases): a `.dmg` for
+Mac (`arm64` for Apple silicon, `x64` for Intel) or an `.exe` for Windows. Nothing else is needed.
+
+The apps are not signed yet, so your system stops them the first time. On a Mac, open Taut once,
+then go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More
+info, then Run anyway.
+
+**From a terminal.** Each of these gives you the `taut` command:
 
 ```bash
-npm install
-npm start
+npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.1/taut-studio-0.1.0-beta.1.tgz
 ```
 
-Open http://localhost:4848. The first start builds the studio; later starts skip that.
+```bash
+pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.1/taut_studio-0.1.0b1-py3-none-any.whl
+```
+
+npm needs Node 20 or newer. The Python package brings its own. Then type `taut`, and the studio
+opens in your browser.
+
+Shorter commands are on the way, once Taut is in each registry: `npx taut-studio@beta`,
+`pipx install --pip-args=--pre taut-studio` and `brew install amilawjsr/taut/taut`.
+
+## Put it in your editor
+
+![Installing Taut in five editors](docs/img/install.jpg)
+
+Open **Install**, pick your editors, press the button. Four ready-made flows go in: Fix, Build,
+Reshape and Orient.
+
+| Editor | Type this | Tested with real runs |
+| --- | --- | --- |
+| Claude Code | `/taut:fix` | Yes |
+| Codex | `$taut-fix` | Yes |
+| Cursor | `/taut-fix` | Yes |
+| GitHub Copilot, editor and CLI | `/taut-fix` | Installing only |
+| Antigravity | `/taut-fix` | Installing only |
+
+[How to use it in each editor, with pictures](docs/editors.md)
+
+**Your own version.** Change a flow, or design a new one, and give it a name. It installs as
+`taut-<name>`, next to the original. Later changes reach your editors when you press Update.
+
+The same from a terminal:
+
+```bash
+taut install --for claude,codex
+taut install taut-mine --for all
+taut uninstall --for codex
+```
+
+## Design with the AI you already pay for
+
+Choose Claude Code, Codex, Cursor or GitHub Copilot under **Connect an AI**. Taut asks that tool,
+signed in as you. There is no API key to paste. You can design with one and install in another.
 
 ## Why it uses so few tokens
 
@@ -55,20 +101,13 @@ branches.
   are spent.
 - **Runs.** Replay a real run on the canvas: the path it took, the tokens each step used, and
   suggestions for the flow once there are enough runs to learn from.
-- **Publish.** Pick flows and editors, then copy the install command.
+- **Install.** Pick flows and editors. If the studio's files are ever missing, an installed plugin
+  uses the copy it came with.
 
-Install a plugin once. When you publish a change to a flow, the installed plugin picks it up on
-its next run. If the studio's files are missing, the plugin uses the copy it shipped with.
+## What differs between editors
 
-Four flows (Fix, Build, Reshape, Orient) and five skills come with it, as starting points to edit.
-
-## Which editors are tested
-
-| Editor | Runs flows | Tokens per step |
-| --- | --- | --- |
-| Claude Code | Tested with real runs | Yes, matched to Claude Code's own totals |
-| Codex | Built to its documented format, not run in the editor | Reader tested on made-up data only |
-| GitHub Copilot, Antigravity, Cursor | Built to their skill formats, not run in the editors | No. Steps and timing only |
+Token counts per step work in Claude Code. The reader for Codex has only been tested on made-up
+data. In the other editors, runs show steps and timing.
 
 Reminders, recovery after compaction and proof that a person answered a gate rely on Claude Code
 hooks. In other editors, the agent is asked to follow the same rules but nothing enforces them.
@@ -76,10 +115,10 @@ hooks. In other editors, the agent is asked to follow the same rules but nothing
 ## Safety and privacy
 
 - The studio listens on your machine only. Taut sends no telemetry.
-- AI drafting goes through your own Claude Code account. If you choose a project, facts about it
+- AI drafting goes through the editor account you connect. If you choose a project, facts about it
   are part of that prompt.
-- **Checks are shell commands that run without asking.** The Publish screen lists them all. Read
-  them before you publish, and before you install a pack someone else made.
+- **Checks are shell commands that run without asking.** The Install screen lists them all. Read
+  them before you install, and before you install a pack someone else made.
 - Runs, flows and skills are plain files in `~/.taut`.
 
 ## Settings
@@ -88,21 +127,22 @@ hooks. In other editors, the agent is asked to follow the same rules but nothing
 | --- | --- |
 | `PORT` | Studio port. Default `4848` |
 | `TAUT_HOME` | Where flows, skills and runs live. Default `~/.taut` |
-| `TAUT_AI_MODEL` | Model for drafting. Default `sonnet` |
-| `TAUT_AI_CMD` | Any command that reads a prompt on stdin and prints JSON, instead of Claude Code |
+| `TAUT_AI_MODEL` | Model for drafting with Claude Code. Default `sonnet` |
+| `TAUT_AI_CMD` | Any command that reads a prompt on stdin and prints JSON, instead of an editor |
 
 If you change `TAUT_HOME`, set it for your editor too, or the plugin will write runs elsewhere.
 
 ## Work on Taut
 
 ```bash
+npm install
 npm run dev
-npm test
-npm run typecheck
 ```
 
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It is short.
+
 `core/` is the engine and the runtime that ships inside plugins. It has no dependencies.
-`server/` stores, publishes, drafts and reads token use. `studio/` is the canvas. `seed/` holds
+`server/` stores, installs, drafts and reads token use. `studio/` is the canvas. `seed/` holds
 the starter flows and skills.
 
 MIT licensed.

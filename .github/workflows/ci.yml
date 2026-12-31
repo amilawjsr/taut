@@ -1,0 +1,35 @@
+name: CI
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: npm ci
+      - run: npm run typecheck
+        if: runner.os == 'Linux'
+      - run: npm test
+      - name: npm package, installed the way a user would
+        run: |
+          npm pack
+          npm install -g ./taut-studio-*.tgz
+          node scripts/smoke.js taut
+      - name: Python package, installed the way a user would
+        run: |
+          pip install build
+          python -m build --wheel python -o wheel
+          npm uninstall -g taut-studio
+          pip install wheel/*.whl
+          node scripts/smoke.js taut

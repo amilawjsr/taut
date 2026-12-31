@@ -33,7 +33,7 @@ function Loom({ since, text }: { since: number; text: string }) {
     tick(); if (matchMedia('(prefers-reduced-motion: reduce)').matches) cancelAnimationFrame(raf);
     return () => cancelAnimationFrame(raf);
   }, [text]);
-  return <div className="loom"><canvas ref={ref} aria-hidden /><p role="status">Working on it. <span className="num">{s}s</span></p><small>Usually 10 to 30 seconds.</small></div>;
+  return <div className="loom"><canvas ref={ref} aria-hidden /><p role="status">Working on it. <span className="num">{s}s</span></p><small>Usually under a minute.</small></div>;
 }
 
 const TITLE: Record<Ask['task'], string> = { flows: 'Pick a flow', edit: 'Pick a change', step: 'Pick a version', skill: 'Pick a version' };
