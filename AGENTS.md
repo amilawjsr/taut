@@ -9,7 +9,7 @@ Taut is a local studio for coding-agent flows. No runtime dependencies: `core/`,
 | `server/` | The local server, the `taut` command, publishing, installing, AI, reading runs |
 | `studio/` | The canvas and pages (React) |
 | `seed/` | The workflows (“flows” in code) and skills that come with Taut. Raise a flow's `version` when you change it |
-| `desktop/`, `python/` | The Mac app, the click-through of every screen, and the PyPI package |
+| `ui-test/`, `python/` | The click-through of every screen, and the PyPI package |
 
 ## Rules
 

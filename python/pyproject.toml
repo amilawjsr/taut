@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 dependencies = ["nodejs-wheel-binaries>=22"]
-classifiers = ["Development Status :: 4 - Beta", "Topic :: Software Development"]
+classifiers = ["Development Status :: 4 - Beta", "Operating System :: MacOS", "Operating System :: POSIX :: Linux", "Topic :: Software Development"]
 
 [project.urls]
 Homepage = "https://github.com/amilawjsr/taut"

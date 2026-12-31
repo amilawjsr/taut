@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'taut-ed-'));
-process.env.HOME = process.env.USERPROFILE = home;
+process.env.HOME = home;
 process.env.TAUT_HOME = path.join(home, '.taut');
 const { firstRun, store } = await import('../server/store.js');
 const { publish } = await import('../server/publish.js');
@@ -51,7 +51,7 @@ test('optional fields become nullable for tools that want every field listed', (
   assert.deepEqual(s.properties.b.anyOf[1], { type: 'null' });
 });
 
-test('a run survives an editor that may not write to the home folder', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+test('a run survives an editor that may not write to the home folder', { skip: process.getuid?.() === 0 }, () => {
   const h = fs.mkdtempSync(path.join(os.tmpdir(), 'taut-ro-')), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'taut-tmp-'));
   const env = { ...process.env, HOME: h, TMPDIR: tmp, CLAUDE_CODE_SESSION_ID: 's1' }; delete env.TAUT_HOME;
   const rt = path.join(home, '.cursor', 'skills', 'taut-fix', 'runtime', 'taut.mjs'), taut = (...a) => spawnSync(process.execPath, [rt, ...a], { env, cwd: h, encoding: 'utf8' });

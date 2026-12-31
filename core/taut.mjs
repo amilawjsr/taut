@@ -83,7 +83,7 @@ function check(node, cwd) {
     let buf = '', late = false;
     const env = { ...process.env, CI: '1', NO_COLOR: '1' };
     for (const k of ['ELECTRON_RUN_AS_NODE', 'TAUT_NODE', 'TAUT_SELF']) delete env[k]; // ours, not the project's
-    const kid = spawn(node.command, { cwd, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env });
+    const kid = spawn(node.command, { cwd, shell: true, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env });
     const take = (d) => { buf = (buf + d).slice(-200_000); };
     kid.stdout.on('data', take); kid.stderr.on('data', take);
     const kill = () => { late = true; try { process.kill(-kid.pid, 'SIGKILL'); } catch { kid.kill('SIGKILL'); } };

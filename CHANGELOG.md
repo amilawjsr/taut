@@ -2,7 +2,9 @@
 
 ## 0.1.0-beta.4
 
-- The Install button stays in view, however many workflows your plugin can hold.
+- Taut is for the terminal on Mac and Linux: install it with Homebrew, npm, pip or the one-line installer.
+  There is no Mac app (DMG) and no Windows version any more.
+- The Install button stays in view, however many workflows you have and however small the window.
 - The six skills AI drafts for you sit side by side again. They were squeezed into one narrow column.
 
 ## 0.1.0-beta.3

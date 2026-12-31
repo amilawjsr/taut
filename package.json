@@ -4,6 +4,10 @@
   "description": "Make skills, stitch them into workflows, and run them in your coding agent.",
   "type": "module",
   "license": "MIT",
+  "os": [
+    "darwin",
+    "linux"
+  ],
   "engines": {
     "node": ">=20"
   },

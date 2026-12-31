@@ -7,43 +7,36 @@ the whole thing in Claude Code, Codex, Cursor and others with one command.
 
 ## Install
 
-You need Node 20 or newer, or Python 3.9 or newer.
+On a Mac or Linux, use whichever you have.
 
-**Mac and Linux**
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/amilawjsr/taut/main/install.sh | sh
-```
-
-**Windows**, in PowerShell
-
-```powershell
-irm https://raw.githubusercontent.com/amilawjsr/taut/main/install.ps1 | iex
-```
-
-Then type `taut`. It opens in your browser.
-
-<details><summary>Use npm, pip or Homebrew directly</summary>
-
-```bash
-npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut-studio-0.1.0-beta.4.tgz
-```
-
-```bash
-pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut_studio-0.1.0b4-py3-none-any.whl
-```
+**Homebrew**
 
 ```bash
 brew tap amilawjsr/taut https://github.com/amilawjsr/taut && brew install amilawjsr/taut/taut
 ```
 
-pnpm, yarn and bun take the npm link. `uv tool install` and `pip install` take the Python link; that
-package brings its own Node. Taut is not in the npm and PyPI registries yet, which is why the links are
-long.
+**npm**, with Node 20 or newer. pnpm, yarn and bun take the same link.
 
-</details>
+```bash
+npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut-studio-0.1.0-beta.4.tgz
+```
 
-**Update:** run the same line again, or `brew upgrade taut`.<br>
+**pipx**, with Python 3.9 or newer. It brings its own Node. `uv tool install` takes the same link.
+
+```bash
+pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut_studio-0.1.0b4-py3-none-any.whl
+```
+
+**Not sure?** This picks one of them for you:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/amilawjsr/taut/main/install.sh | sh
+```
+
+Then type `taut`. It opens in your browser. The links are long because Taut is not in the npm and PyPI
+registries yet.
+
+**Update:** `brew update && brew upgrade taut`, or run the install line from here again.<br>
 **Remove:** `npm uninstall -g taut-studio`, `pipx uninstall taut-studio` or `brew uninstall taut`. Your
 skills and workflows stay in `~/.taut`.
 
@@ -159,13 +152,6 @@ hooks. In other editors, the agent is asked to follow the same rules but nothing
 | `TAUT_AI_CMD` | Any command that reads a prompt on stdin and prints JSON, instead of an editor |
 
 If you change `TAUT_HOME`, set it for your editor too, or the plugin will write runs elsewhere.
-
-## Prefer an app on your Mac?
-
-There is one for [Apple silicon](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/Taut-0.1.0-beta.4-mac-arm64.dmg) and
-[Intel](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/Taut-0.1.0-beta.4-mac-x64.dmg). It is the same studio in its own window. It is not signed by
-Apple yet, so the first time you must allow it in System Settings, Privacy & Security, **Open Anyway**.
-The terminal install shows no warning.
 
 ## Work on Taut
 
