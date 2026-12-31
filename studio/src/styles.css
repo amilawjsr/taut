@@ -147,6 +147,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--weld); }
 
 /* a command, taken apart */
 .anatomy { display: flex; flex-wrap: wrap; align-items: flex-start; font-size: 14px; } .anatomy > span { display: grid; gap: 5px; } .anatomy code { font-size: 17px; font-weight: 600; padding: 7px 5px; background: var(--cloth); border-bottom: 3px solid var(--weld); } .anatomy > span:first-child code { padding-left: 11px; border-radius: 9px 0 0 0; } .anatomy small { padding: 0 12px 0 4px; } .anatomy .join code { border-color: transparent; padding-inline: 0; } .anatomy > span:nth-child(3) code { border-color: var(--sky); } .anatomy .say { margin-left: 0; } .anatomy .say code { font-weight: 450; border-color: var(--jade); padding-inline: 12px; border-radius: 0 9px 0 0; }
+.packed > .btn.weld.large { position: sticky; bottom: 0; z-index: 2; flex: none; box-shadow: 0 0 0 10px var(--card), 0 -14px 18px 6px var(--card); }
 .part { display: flex; align-items: center; gap: 10px; font-size: 18px; margin-top: 4px; } .youtype { display: grid; gap: 12px; } .youtype .anatomy code { font-size: 14px; } .youtype .all { display: grid; gap: 6px; }
 
 /* studio */
