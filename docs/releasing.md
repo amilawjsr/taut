@@ -6,14 +6,14 @@
 2. Tag it:
 
    ```bash
-   git tag v0.1.0-beta.3 && git push origin v0.1.0-beta.3
+   git tag v<version> && git push origin v<version>
    ```
 
-3. Update Homebrew: put `taut.rb` from the release in `Formula/` through a pull request. People who
-   installed with `brew` get it on their next `brew upgrade`.
+3. Put `taut.rb` from the release in `Formula/` through a pull request. This is what switches people
+   to the new version: `brew upgrade`, `install.sh` and `install.ps1` all read the version there.
 
-The release workflow builds the npm package, the Python package, both Mac apps and the Windows
-installer. It opens each one before anything is released. A version with a dash, such as
+The release workflow builds the npm package, the Python package and both Mac apps. It runs the
+one-line installers on Linux, macOS and Windows, and opens each app, before anything is released. A version with a dash, such as
 `-beta.2`, is marked as a pre-release.
 
 Versions follow semver: `0.1.0-beta.1`, `0.1.0-beta.2`, `0.1.0`, `0.1.1`, `0.2.0`. Before 1.0, a new
@@ -30,7 +30,5 @@ Each needs the owner once. After that, no passwords or tokens are stored for npm
 
 ## Signing
 
-The apps are not signed by Apple or Microsoft, so both systems warn before the first start. To
-remove the Mac warning you need an Apple Developer membership and its certificate; set `CSC_LINK`,
+The Mac app is not signed by Apple, so macOS warns before the first start. To remove the warning you need an Apple Developer membership and its certificate; set `CSC_LINK`,
 `CSC_KEY_PASSWORD` and the notarization secrets, and remove `identity` from `desktop/package.json`.
-Windows needs a code-signing certificate in the same variables.

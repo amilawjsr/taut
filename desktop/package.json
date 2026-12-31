@@ -3,7 +3,7 @@
   "productName": "Taut",
   "version": "0.0.0",
   "private": true,
-  "description": "Design how your coding agent works, then install it in your editor.",
+  "description": "Make skills, stitch them into workflows, run them in your coding agent.",
   "author": "Taut contributors",
   "license": "MIT",
   "type": "module",
@@ -31,8 +31,6 @@
     "electronLanguages": ["en"],
     "artifactName": "Taut-${version}-${os}-${arch}.${ext}",
     "mac": { "category": "public.app-category.developer-tools", "target": ["dmg"], "identity": "-", "hardenedRuntime": false },
-    "dmg": { "title": "Taut", "backgroundColor": "#182044", "iconSize": 116, "window": { "width": 560, "height": 340 }, "contents": [{ "x": 150, "y": 160 }, { "x": 410, "y": 160, "type": "link", "path": "/Applications" }] },
-    "win": { "target": ["nsis"] },
-    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false }
+    "dmg": { "title": "Taut", "backgroundColor": "#182044", "iconSize": 116, "window": { "width": 560, "height": 340 }, "contents": [{ "x": 150, "y": 160 }, { "x": 410, "y": 160, "type": "link", "path": "/Applications" }] }
   }
 }

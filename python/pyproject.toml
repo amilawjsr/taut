@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "taut-studio"
 dynamic = ["version"]
-description = "Design how your coding agent works, then install it in your editor."
+description = "Make skills, stitch them into workflows, and run them in your coding agent."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"

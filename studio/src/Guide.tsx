@@ -3,8 +3,11 @@ import { card, fold } from '../../core/engine.js';
 import { flows as shipped } from '../../seed/flows.js';
 import { skills as seedSkills } from '../../seed/skills.js';
 import { Icon } from './bits';
-import { callFor, DYE } from './Install';
+import type { Flow } from './types';
+import { Anatomy, callFor, DYE, Lead } from './kit';
+import { Mini } from './Mini';
 import { go, useStore } from './store';
+import { layout } from '../../core/layout.js';
 import { Weave } from './Weave';
 
 interface Look { chat: boolean; key: string; open: string; missing: string; note?: string }
@@ -14,12 +17,13 @@ const HOW: Record<string, Look> = {
   codex: { chat: false, key: '$', open: 'Open your project in Codex, in the app or with codex in a terminal.', missing: 'Restart Codex. In a terminal, /skills lists everything it has found.', note: 'Codex uses a dollar sign for skills, not a slash.' },
   cursor: { chat: true, key: '/', open: 'Open your project in Cursor and start an Agent chat, or run cursor-agent in a terminal.', missing: 'Start a new chat. If it is still missing, restart Cursor.' },
   copilot: { chat: true, key: '/', open: 'In VS Code, open Copilot Chat and pick Agent. In a terminal, run copilot.', missing: 'In the terminal, run /skills reload. In VS Code, reload the window.' },
+  grok: { chat: false, key: '/', open: 'Open a terminal in your project and run grok.', missing: 'Start a new session. In Grok, /skills lists everything it has found.' },
   antigravity: { chat: true, key: '/', open: 'Open your project in Antigravity and start a conversation.', missing: 'In the app, look under Plugins, then Skills. In its terminal version, run /skills reload.' },
 };
 const TASK = 'Parcels of exactly 20 kg are refused';
 
 const SHOTS = [
-  { t: 'Open your project', ms: 2600 }, { t: 'Call a flow', ms: 3600 }, { t: 'Say what you need', ms: 3600 },
+  { t: 'Open your project', ms: 2600 }, { t: 'Type the command', ms: 3600 }, { t: 'Say what you need', ms: 3600 },
   { t: 'Watch it work', ms: 5200 }, { t: 'Answer when it asks', ms: 4200 },
 ];
 
@@ -59,16 +63,43 @@ function Screen({ id, shot, pack }: { id: string; shot: number; pack: string }) 
   );
 }
 
+const lay = (nodes: any[], edges: string[][]) => layout({ id: 'g', name: '', about: '', version: 1, nodes: nodes.map(([id, kind]) => ({ id, kind, title: '' })), edges: edges.map(([from, out, to], i) => ({ id: `t${i}`, from, out, to })) } as any, 9) as any as Flow;
+const LINE = lay([['start', 'start'], ['a', 'step'], ['g', 'gate'], ['b', 'step'], ['c', 'check'], ['end', 'end']], [['start', 'go', 'a'], ['a', 'done', 'g'], ['g', 'approve', 'b'], ['b', 'done', 'c'], ['c', 'pass', 'end'], ['c', 'fail', 'b']]);
+
+const WORDS: [string, string, string, string][] = [
+  ['book', '--jade', 'Skill', 'A short note on how you like one kind of work done. “Plan first” is a skill.'],
+  ['step', '--sky', 'Step', 'One piece of work in a workflow. A step uses one or more skills.'],
+  ['check', '--jade', 'Check', 'A command that must pass, such as your tests. Taut runs it, so the agent cannot skip it.'],
+  ['gate', '--weld', 'Gate', 'The agent stops, shows you something, and waits for your answer.'],
+  ['tidy', '--sky', 'Workflow', 'Steps, checks and gates joined by a thread, from start to finish.'],
+  ['plug', '--madder', 'Plugin', 'The bundle you install in an editor. It holds your workflows, and its name starts every command.'],
+];
+const DO: { t: string; to: string; go: string; how: string[] }[] = [
+  { t: 'Connect your AI', to: '#/', go: 'Open Start', how: ['Pick the tool you already use, such as Claude Code or Codex.', 'If it says “Not set up yet”, click it and follow the lines it shows.', 'Taut uses it to draft skills and workflows. You can also write everything yourself.'] },
+  { t: 'Make a few skills', to: '#/skills', go: 'Open Skills', how: ['Describe how you like something done and press “Draft a set of six”. Keep the good ones.', 'Or press “Write a skill” and type it the way you would tell a new teammate.', 'Open any skill to change it. Changes save by themselves.'] },
+  { t: 'Stitch them into a workflow', to: '#/new', go: 'Stitch one', how: ['Click skills in the order the work should happen.', 'Keep “Wait for my OK” if you want to see the plan first. Keep “This must pass” to have your tests run.', 'Name it and press “Stitch it together”. It opens on the canvas, where you can change anything.'] },
+  { t: 'Try it without spending anything', to: '#/flow/build/rehearse', go: 'Try one now', how: ['Open a workflow and choose “Try it”.', 'Press “Begin”, then play the agent’s part. You see every word it would be told.', 'No AI runs and nothing in your project changes.'] },
+  { t: 'Put it in your editor', to: '#/install', go: 'Open Use it', how: ['Tick your workflow, name your plugin, pick your editors and press Install.', 'The page then shows the exact command to type in each one.', 'After you change something, press Update there to send the new version.'] },
+];
+
 export function Guide() {
   const { guide, targets, packs, editors } = useStore(), id = HOW[guide] ? guide : 'claude', h = HOW[id], t = targets.find((x) => x.id === id)!;
   const [shot, setShot] = useState(0), [play, setPlay] = useState(true);
   const pack = Object.keys(packs).find((p) => packs[p].installed?.[id]) || 'taut', inIt = !!packs[pack]?.installed?.[id];
-  useEffect(() => setShot(0), [id]);
+  useEffect(() => { setShot(0); if (location.hash.split('/')[2]) document.querySelector('.ineditor')?.scrollIntoView({ block: 'start' }); }, [id]);
   useEffect(() => { if (!play) return; const x = setTimeout(() => setShot((shot + 1) % SHOTS.length), SHOTS[shot].ms); return () => clearTimeout(x); }, [shot, play, id]);
-  const text = [h.open, <>Type <kbd>{h.key}</kbd> and the start of <b>{pack}</b>. Your flows appear; pick one.{h.note && ` ${h.note}`}</>, 'Add the task in your own words and send it. The more exact, the better.', 'It gets one step at a time. Taut runs your tests itself, and only failures reach the agent.', 'At a gate it stops until you reply. Then open Runs here to see the path it took.'];
+  const text = [h.open, <>Type <kbd>{h.key}</kbd> and the start of <b>{pack}</b>. Your workflows appear; pick one.{h.note && ` ${h.note}`}</>, 'Add the task in your own words and send it. The more exact, the better.', 'It gets one step at a time. Taut runs your tests itself, and only failures reach the agent.', 'At a gate it stops until you reply. Afterwards, open History on the workflow to see the path it took.'];
   return (
     <main className="guide">
-      <h1>Using Taut in {t.name}</h1>
+      <Lead title="How Taut works">Coding agents are capable, but they skip steps and forget how you like things done. Taut lets you write that down once, and then makes the agent follow it.</Lead>
+      <section className="idea"><Mini flow={LINE} height={190} /><ol className="marks"><li>Read and plan</li><li>You say yes</li><li>Write the code</li><li>Tests must pass</li></ol>
+        <p>This is a workflow. The agent only sees the step it is on, so it cannot rush ahead. If the tests fail, the red thread takes it back to fix the problem.</p></section>
+      <h2>Six words to know</h2>
+      <dl className="words">{WORDS.map(([icon, c, t, d]) => <div key={t} style={{ ['--c' as any]: `var(${c})` }}><dt><Icon name={icon} size={22} />{t}</dt><dd>{d}</dd></div>)}</dl>
+      <h2>Do it once, start to finish</h2>
+      <ol className="doit">{DO.map((d) => <li key={d.t}><div><h3>{d.t}</h3><ul>{d.how.map((h) => <li key={h}>{h}</li>)}</ul></div><a className="btn" href={d.to}>{d.go}<Icon name="go" size={16} /></a></li>)}</ol>
+      <h2 className="ineditor">Use it in {t.name}</h2>
+      <Anatomy call={t.call} pack={pack} what="fix" task={TASK} />
       <nav className="who" aria-label="Editor">{targets.map((x) => <a key={x.id} href={`#/guide/${x.id}`} aria-current={x.id === id}><Weave text={`${x.name} label`} color={DYE[x.id]} height={14} cell={4} />{x.name}</a>)}</nav>
       {!inIt && <p className="hint">{editors?.find((e) => e.id === id)?.here === false ? `${t.name} is not on this computer yet.` : `Taut is not in ${t.name} yet.`} <button className="btn weld" onClick={() => go('/install')}>Install it</button></p>}
       <div className="walk">
@@ -77,7 +108,7 @@ export function Guide() {
           <li className="end"><button className="btn quiet" onClick={() => setPlay(!play)}><Icon name={play ? 'pause' : 'play'} size={15} />{play ? 'Pause' : 'Play'}</button></li></ol>
       </div>
       <section className="lost"><h2>If it does not show up</h2><p>{h.missing}</p></section>
-      <section className="lost"><h2>What you can type</h2><dl>{shipped.map((f) => <div key={f.id}><dt><kbd>{callFor(t.call, 'taut', f.id)}</kbd></dt><dd>{f.about}</dd></div>)}</dl><p className="muted">Flows in your own version use its name instead: <kbd>{callFor(t.call, 'taut-mine', 'fix')}</kbd></p></section>
+      <section className="lost"><h2>The ready-made workflows</h2><dl>{shipped.map((f) => <div key={f.id}><dt><kbd>{callFor(t.call, 'taut', f.id)}</kbd></dt><dd>{f.about}</dd></div>)}</dl><p className="muted">Your own plugin uses its name instead: <kbd>{callFor(t.call, 'taut-mine', 'fix')}</kbd></p></section>
     </main>
   );
 }

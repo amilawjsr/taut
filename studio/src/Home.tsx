@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { estimate, fmt, tokens } from '../../core/engine.js';
-import { worked } from '../../core/insights.js';
-import { ago, Area, Icon, Modal, plural } from './bits';
-import { useLib } from './Inspector';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ago, Area, Icon, Modal } from './bits';
+import { cameWith, cameWithFlow } from './kit';
+import { Minds } from './Minds';
 import { Mini } from './Mini';
-import { askAI, call, createFlow, deleteFlow, deleteSkill, go, saveSkill, setRepo, useStore } from './store';
+import { askAI, call, go, setRepo, useStore } from './store';
 import { cssVar, useTheme } from './theme';
-import type { Skill } from './types';
+import type { Flow } from './types';
 import { Weave } from './Weave';
+import { layout } from '../../core/layout.js';
 
 /** A wall of warp threads. Run the pointer across and they ring like strings. */
 function Strings() {
@@ -46,62 +46,76 @@ function Strings() {
   return <canvas ref={ref} className="strings" aria-hidden />;
 }
 
-const IDEAS = ['Upgrade a dependency and prove nothing broke', 'Turn a bug report into a tested fix', 'Add an endpoint, with tests and a review', 'Find and remove dead code safely'];
+/** The picture in step 3: the skills from step 2, joined up. */
+const SAMPLE = layout({ id: 'x', name: 'x', about: '', version: 1, nodes: [{ id: 'start', kind: 'start', title: '' }, { id: 'a', kind: 'step', title: '' }, { id: 'g', kind: 'gate', title: '' }, { id: 'b', kind: 'step', title: '' }, { id: 'c', kind: 'check', title: '' }, { id: 'end', kind: 'end', title: '' }], edges: [['start', 'go', 'a'], ['a', 'done', 'g'], ['g', 'approve', 'b'], ['b', 'done', 'c'], ['c', 'pass', 'end']].map(([from, out, to], i) => ({ id: `t${i}`, from, out, to })) } as any) as any as Flow;
+
+function Stage({ n, title, done, now, children, picture, action }: { n: number; title: string; done: boolean; now: boolean; children: ReactNode; picture: ReactNode; action: ReactNode }) {
+  return (
+    <li className={`stage ${done ? 'done' : ''} ${now ? 'now' : ''}`} aria-current={now ? 'step' : undefined}>
+      <div className="stage-top"><span className="bead">{done ? <Icon name="ok" size={18} /> : n}</span>{now && <em>Start here</em>}</div>
+      <div className="stage-pic" aria-hidden>{picture}</div>
+      <h2>{title}</h2><p>{children}</p>{action}
+    </li>
+  );
+}
 
 export function Home() {
-  const { flows, runs, page, ai, repo, packs, targets } = useStore();
+  const { flows, skills, runs, ai, repo, packs, targets, editors } = useStore();
+  const [goal, setGoal] = useState(''), [where, setWhere] = useState(false), minds = useRef<HTMLElement>(null);
+  const mySkills = Object.values(skills).filter((s) => !cameWith(s)), myFlows = Object.values(flows).filter((f) => !cameWithFlow(f));
   const inside = targets.filter((t) => Object.values(packs).some((p: any) => p.installed?.[t.id])).map((t) => t.name);
-  const lib = useLib();
-  const [goal, setGoal] = useState(''), [where, setWhere] = useState(false), [gone, setGone] = useState<string | null>(null);
+  const did = [ai.ready && ai.picked, mySkills.length > 0, myFlows.length > 0, inside.length > 0], now = editors ? did.indexOf(false) : -1; // wait to know before pointing anywhere
+  const call0 = targets[0]?.call || '/{pack}:{flow}', last = runs.filter((r) => !r.sample)[0];
   const start = () => goal.trim() && (!ai.ready ? useStore.setState({ sheet: 'connect' }) : askAI({ task: 'flows', ask: goal.trim() }));
   return (
     <main className="home">
       <section className="hero"><Strings />
         <div className="hero-in">
-          <h1>What should your agent do well?</h1>
-          <form onSubmit={(e) => { e.preventDefault(); start(); }}>
-            <Area value={goal} onChange={setGoal} rows={2} autoFocus placeholder={IDEAS[0]} aria-label="Your goal" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }} />
-            <div className="hero-row">
-              <button type="button" className="btn quiet" onClick={() => setWhere(true)} title="Taut reads its manifest files so flows use your real commands"><Icon name="folder" size={16} />{repo ? repo.name : 'Choose a project'}</button>
-              <button className="btn weld large" disabled={!goal.trim()}><Icon name="spark" />Design it</button>
-            </div>
-          </form>
-          <div className="ideas">{IDEAS.map((i) => <button key={i} onClick={() => setGoal(i)}>{i}</button>)}</div>
+          <h1>Teach your coding agent how you work</h1>
+          <p>Write short skills. Stitch them into a workflow. Then run the whole thing in Claude Code, Codex or Cursor with one command.</p>
         </div>
       </section>
-      <div className="setup">
-        <button onClick={() => useStore.setState({ sheet: 'connect' })}><Icon name="spark" size={22} /><span><b>{ai.ready ? (ai.name ? `Designing with ${ai.name}` : 'Looking for your AI') : 'Connect an AI'}</b><small>{ai.ready ? 'On the account you already have' : 'Claude Code, Codex, Cursor or Copilot. No API key.'}</small></span></button>
-        <button onClick={() => go('/install')}><Icon name="plug" size={22} /><span><b>{inside.length ? `Installed in ${inside.length > 2 ? `${inside.length} editors` : inside.join(' and ')}` : 'Install Taut in your editor'}</b><small>{inside.length ? 'Add another, or make your own version' : 'Four ready-made flows, one click'}</small></span></button>
-        <button onClick={() => go('/guide')}><Icon name="book" size={22} /><span><b>See how to use it</b><small>A short walk-through for each editor</small></span></button>
-      </div>
-      <h2 className="shelf-title">{page === 'skills' ? 'Skills' : 'Your flows'}</h2>
-      {page === 'skills' ? <Skills /> : (
-        <section className="shelf">
-          {Object.values(flows).map((f) => {
-            const mine = runs.filter((r) => r.flow.id === f.id && !r.sample), live = mine.find((r) => r.status === 'running'), e = estimate(f, lib);
-            const n = f.nodes.filter((x) => x.kind !== 'start' && x.kind !== 'end').length;
-            return (
-              <article key={f.id} className="flowcard">
-                <a href={`#/flow/${f.id}`} aria-label={`Open ${f.name}`}><Mini flow={f} /><h2>{f.name}</h2></a>
-                <p>{f.about || 'No description yet.'}</p>
-                <footer className="num">{plural(n, 'step')}, ≈{fmt(e.instructions)} tokens
-                  {live ? <button className="livepill" onClick={() => go(`/flow/${f.id}/runs`)}>live now</button> : mine[0] ? <span title="Work tokens in the last run">last run {mine[0].source ? fmt(worked(mine[0].total)) : ago(mine[0].startedAt)}</span> : null}
-                  <button className="icon" style={{ marginLeft: 'auto' }} aria-label={`Duplicate ${f.name}`} title="Duplicate" onClick={() => createFlow({ ...f, name: `${f.name} copy` })}><Icon name="twin" size={16} /></button>
-                  <button className="icon" aria-label={`Delete ${f.name}`} onClick={() => setGone(f.id)}><Icon name="trash" size={16} /></button>
-                </footer>
-              </article>
-            );
-          })}
-          <button className="flowcard blank" onClick={() => createFlow()}><Icon name="plus" size={28} />Start from an empty canvas</button>
-        </section>
-      )}
+      <ol className="path" aria-label="How it works">
+        <Stage n={1} title="Connect your AI" done={did[0]} now={now === 0}
+          picture={<div className="pic-minds">{['--madder', '--jade', '--ecru', '--weld'].map((c, i) => <Weave key={c} text={`mind ${i}`} color={c} height={58} cell={4} />)}</div>}
+          action={<button className={now === 0 ? 'btn weld' : 'btn'} onClick={() => (now === 0 ? minds.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : useStore.setState({ sheet: 'connect' }))}>{did[0] ? `${ai.name} is connected` : editors ? 'Choose one below' : 'Looking for your AI'}</button>}>
+          It writes the first draft for you. Taut uses the plan you already pay for, with no API key.</Stage>
+        <Stage n={2} title="Make skills" done={did[1]} now={now === 1}
+          picture={<div className="pic-skills">{['Plan first', 'Write the code', 'Cold read'].map((t, i) => <span key={t} style={{ ['--i' as any]: i }}><Weave text={t} color="--jade" height={14} cell={3} />{t}</span>)}</div>}
+          action={<button className={now === 1 ? 'btn weld' : 'btn'} onClick={() => go('/skills')}>{mySkills.length ? `Open your skills` : 'Make a skill'}</button>}>
+          A skill is a short note on how you like one thing done, such as planning, testing or reviewing.</Stage>
+        <Stage n={3} title="Stitch a workflow" done={did[2]} now={now === 2}
+          picture={<Mini flow={SAMPLE} height={92} />}
+          action={<button className={now === 2 ? 'btn weld' : 'btn'} onClick={() => go(myFlows.length ? '/flows' : '/new')}>{myFlows.length ? 'Open your workflows' : 'Stitch one'}</button>}>
+          Put skills in order. Add a test that must pass, or a point where the agent waits for you.</Stage>
+        <Stage n={4} title="Use it in your editor" done={did[3]} now={now === 3}
+          picture={<div className="pic-type"><b>›</b> {call0.replace('{pack}', 'taut-mine').replace('{flow}', 'fix')}<u /></div>}
+          action={<button className={now === 3 ? 'btn weld' : 'btn'} onClick={() => go('/install')}>{inside.length ? 'Installed. Manage it' : 'Put it in my editor'}</button>}>
+          One click installs it. Then type one command and say what you want done.</Stage>
+      </ol>
+
+      {now === 0 && <section className="band" ref={minds}><h2>Which AI should help you?</h2><p>Pick a tool you already use. You can change it later.{editors && !editors.some((e) => e.designs && e.cli && e.signedIn !== false) && ' None is ready on this computer yet, so choose one and follow its steps.'}</p><Minds /></section>}
+
+      <section className="band describe">
+        <h2>In a hurry? Describe the job</h2>
+        <p>{ai.ready && ai.name ? ai.name : 'Your AI'} writes the skills and stitches the workflow. You check it before anything is used.</p>
+        <form onSubmit={(e) => { e.preventDefault(); start(); }}>
+          <Area value={goal} onChange={setGoal} rows={2} placeholder="Upgrade a dependency and prove nothing broke" aria-label="Describe the job" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }} />
+          <div className="hero-row">
+            <button type="button" className="btn quiet" onClick={() => setWhere(true)} title="Taut reads its manifest files so workflows use your real commands"><Icon name="folder" size={16} />{repo ? `For ${repo.name}` : 'Choose a project (optional)'}</button>
+            <button className="btn weld large" disabled={!goal.trim()}><Icon name="spark" />Build it for me</button>
+          </div>
+        </form>
+        <p className="or">Or skip all of this: <a href="#/install">install four ready-made workflows</a> and try one now. New to this? <a href="#/guide">Read the guide</a>.</p>
+      </section>
+
+      {last && <section className="band"><h2>Last run</h2><a className="lastrun" href={`#/flow/${last.flow.id}/runs`} onClick={() => useStore.setState({ runId: last.id })}><b>{last.task || last.flow.name}</b><small>{last.flow.name}, {last.status === 'running' ? 'running now' : ago(last.startedAt)}</small></a></section>}
       {where && <Project onClose={() => setWhere(false)} />}
-      {gone && flows[gone] && <Modal label="Delete flow" onClose={() => setGone(null)}><h2>Delete {flows[gone].name}?</h2><p>This removes the flow from the studio for good. Plugins you already published keep their copy.</p><div className="choose"><button className="btn madder" onClick={() => { deleteFlow(gone); setGone(null); }}>Delete it</button><button className="btn quiet" onClick={() => setGone(null)}>Keep it</button></div></Modal>}
     </main>
   );
 }
 
-function Project({ onClose }: { onClose: () => void }) {
+export function Project({ onClose }: { onClose: () => void }) {
   const repo = useStore((s) => s.repo), [dir, setDir] = useState(repo?.dir || ''), [err, setErr] = useState('');
   return (
     <Modal label="Choose a project" onClose={onClose}>
@@ -116,33 +130,4 @@ function Project({ onClose }: { onClose: () => void }) {
       </form>
     </Modal>
   );
-}
-
-function Skills() {
-  const { skills, flows, ai } = useStore();
-  const [open, setOpen] = useState<Skill | null>(null), [ask, setAsk] = useState('');
-  const uses = (id: string) => Object.values(flows).filter((f) => f.nodes.some((n) => n.skills?.includes(id))).map((f) => f.name);
-  return <>
-    <form className="skillask" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) askAI({ task: 'skill', ask, skill: null }); }}>
-      <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Describe know-how worth reusing: how you write migrations, how you name things" aria-label="Describe a skill" />
-      <button className="btn weld" disabled={!ai.ready || !ask.trim()}><Icon name="spark" size={16} />Draft it</button>
-      <button type="button" className="btn quiet" onClick={() => setOpen({ id: '', name: '', about: '', body: '' })}>Write it myself</button>
-    </form>
-    <section className="shelf skills">
-      {Object.values(skills).map((s) => { const u = uses(s.id); return (
-        <button key={s.id} className="skillcard" onClick={() => setOpen(s)}><Weave text={s.body} color="--jade" height={44} cell={4} /><h2>{s.name}</h2><p>{s.about}</p><footer className="num">≈{tokens(s.body)} tokens{u.length ? `, used in ${u.join(', ')}` : ''}</footer></button>
-      ); })}
-    </section>
-    {open && <Modal label="Skill" onClose={() => setOpen(null)}>
-      <div className="modal-top"><h2>{open.id ? 'Edit skill' : 'New skill'}</h2><button className="icon" aria-label="Close" onClick={() => setOpen(null)}><Icon name="close" /></button></div>
-      <label className="field"><span>Name</span><input value={open.name} onChange={(e) => setOpen({ ...open, name: e.target.value })} /></label>
-      <label className="field"><span>What it is for</span><input value={open.about} onChange={(e) => setOpen({ ...open, about: e.target.value })} /></label>
-      <label className="field"><span>What the agent is told</span><Area value={open.body} onChange={(body) => setOpen({ ...open, body })} rows={5} /><small className="num">≈{tokens(open.body)} tokens. Within a run it is sent once, however many steps use it.</small></label>
-      <div className="choose">
-        <button className="btn weld" disabled={!open.name.trim() || !open.body.trim()} onClick={() => saveSkill(open).then(() => setOpen(null))}>Save</button>
-        {open.id && ai.ready && <button className="btn" onClick={() => { askAI({ task: 'skill', ask: '', skill: open }); setOpen(null); }}><Icon name="spark" size={15} />Improve it</button>}
-        {open.id && !uses(open.id).length && <button className="btn quiet" onClick={() => { deleteSkill(open.id); setOpen(null); }}>Delete</button>}
-      </div>
-    </Modal>}
-  </>;
 }

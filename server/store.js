@@ -35,8 +35,27 @@ export const store = {
   savePrefs: (p) => writeJson(path.join(HOME, 'prefs.json'), { ...store.prefs(), ...p }),
 };
 
+const FIRST = ['small-diff', 'show-proof', 'test-behaviour', 'cold-read', 'read-the-error'];
+/** Shipped flows nobody changed are laid out again when the layout improves. */
+const LAYOUT = 2;
+function freshLayout() {
+  if (store.prefs().layout === LAYOUT) return;
+  const bare = (f) => JSON.stringify([f.name, f.about, f.nodes.map(({ x, y, ...n }) => n), f.edges]);
+  for (const s of seedFlows) { const f = store.flow(s.id); if (f && bare(f) === bare(s)) store.saveFlow({ ...layout(s), madeAt: f.madeAt, version: f.version, print: f.print, publishedAt: f.publishedAt }); }
+  store.savePrefs({ layout: LAYOUT });
+}
+
+/** Give people the starter skills added since they first ran Taut, once, so deleting one sticks. */
+function newSeeds() {
+  const had = store.prefs().seeded || FIRST, more = seedSkills.filter((s) => !had.includes(s.id));
+  if (!more.length) return;
+  for (const s of more) if (!fs.existsSync(file('skills', s.id))) store.saveSkill(s);
+  store.savePrefs({ seeded: [...had, ...more.map((s) => s.id)] });
+}
+
 export function firstRun() {
-  if (fs.existsSync(path.join(HOME, 'flows'))) return;
+  if (fs.existsSync(path.join(HOME, 'flows'))) { newSeeds(); return freshLayout(); }
   for (const f of seedFlows) store.saveFlow({ ...layout(f), madeAt: Date.now() });
   for (const s of seedSkills) store.saveSkill(s);
+  store.savePrefs({ seeded: seedSkills.map((s) => s.id), layout: LAYOUT });
 }

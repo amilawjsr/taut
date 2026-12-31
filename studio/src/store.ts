@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { layout } from '../../core/layout.js';
-import { outs } from '../../core/engine.js';
+import { edgeFrom, outs } from '../../core/engine.js';
 import type { Edge, Flow, FlowNode, Kind, Repo, Run, Skill } from './types';
 
 export async function call<T = any>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -16,25 +16,25 @@ export async function call<T = any>(method: string, url: string, body?: unknown,
   return data;
 }
 
-export type Page = 'flows' | 'skills' | 'install' | 'guide';
-export interface Editor { id: string; name: string; here: boolean; designs: boolean; cli: boolean; signedIn: boolean | null; login: string | null; get: string }
+export type Page = 'home' | 'flows' | 'new' | 'skills' | 'skill' | 'install' | 'guide';
+export interface Editor { id: string; name: string; here: boolean; designs: boolean; cli: boolean; signedIn: boolean | null; login: string | null; get: string; plan: string | null; setup: string | null }
 export type Mode = 'design' | 'rehearse' | 'runs';
 /** A pending or finished request for AI versions. */
 export interface Ask {
-  task: 'flows' | 'edit' | 'step' | 'skill'; ask: string; node?: string; skill?: Skill | null;
+  task: 'flows' | 'edit' | 'step' | 'skill' | 'skills'; ask: string; node?: string; skill?: Skill | null; use?: string[];
   state: 'busy' | 'ready' | 'error'; since: number; options?: any[]; error?: string; used?: { read: number; wrote: number } | null;
 }
 
 interface S {
   ready: boolean; flows: Record<string, Flow>; skills: Record<string, Skill>; runs: Run[]; repo: Repo | null; packs: Record<string, any>;
-  ai: { ready: boolean; id: string | null; name: string | null }; editors: Editor[] | null; targets: { id: string; name: string; call: string }[]; home: string; version: string;
-  page: Page; guide: string; flowId: string | null; mode: Mode; sel: string | null; runId: string | null;
+  ai: { ready: boolean; picked: boolean; id: string | null; name: string | null }; editors: Editor[] | null; targets: { id: string; name: string; call: string }[]; home: string; version: string;
+  page: Page; guide: string; skillId: string | null; picks: string[]; tray: string | null; flowId: string | null; mode: Mode; sel: string | null; runId: string | null;
   ask: Ask | null; sheet: 'connect' | null; toast: string | null; past: Flow[]; future: Flow[]; fit: number;
 }
 
 export const useStore = create<S>(() => ({
-  ready: false, flows: {}, skills: {}, runs: [], repo: null, packs: {}, ai: { ready: true, id: null, name: null }, editors: null, targets: [], home: '', version: '', guide: 'claude',
-  page: 'flows', flowId: null, mode: 'design', sel: null, runId: null, ask: null, sheet: null, toast: null, past: [], future: [], fit: 0,
+  ready: false, flows: {}, skills: {}, runs: [], repo: null, packs: {}, ai: { ready: true, picked: false, id: null, name: null }, editors: null, targets: [], home: '', version: '', guide: 'claude',
+  page: 'home', skillId: null, picks: [], tray: null, flowId: null, mode: 'design', sel: null, runId: null, ask: null, sheet: null, toast: null, past: [], future: [], fit: 0,
 }));
 const set = useStore.setState, get = useStore.getState;
 const byId = <T extends { id: string }>(a: T[]) => Object.fromEntries(a.map((x) => [x.id, x]));
@@ -49,9 +49,9 @@ export async function boot() {
   const read = () => {
     const [, page, id, mode] = location.hash.split('/');
     if (page === 'flow' && get().flows[id]) set({ flowId: id, mode: (['rehearse', 'runs'].includes(mode) ? mode : 'design') as Mode, sel: null, past: [], future: [], fit: get().fit + 1 });
-    else set({ flowId: null, page: (['skills', 'install', 'guide'].includes(page) ? page : 'flows') as Page, sel: null, ...(page === 'guide' && id ? { guide: id } : {}) });
+    else set({ flowId: null, page: (['flows', 'new', 'skills', 'skill', 'install', 'guide'].includes(page) ? page : 'home') as Page, skillId: page === 'skill' ? id || null : null, sel: null, ...(page === 'guide' && id ? { guide: id } : {}) });
   };
-  addEventListener('hashchange', read); read();
+  addEventListener('hashchange', () => { read(); scrollTo(0, 0); }); read();
   look();
   const pull = () => call<Run[]>('GET', '/api/runs').then((runs) => set({ runs })).catch(() => {});
   pull();
@@ -97,9 +97,9 @@ export function undo(dir: 1 | -1 = 1) {
   set({ flows: { ...s.flows, [f.id]: f2 }, past: dir === 1 ? rest : [...s.past, f], future: dir === 1 ? [...s.future, f] : rest });
   persist(f2);
 }
-/** Text changes send a step back to draft; approving it is a separate act. */
+/** What a person writes counts as approved. Only steps an AI wrote wait to be checked. */
 export const patch = (id: string, p: Partial<FlowNode>, key = '') =>
-  edit((f) => ({ ...f, nodes: f.nodes.map((n) => (n.id === id ? { ...n, status: n.kind === 'start' ? 'approved' : 'draft', ...p } : n)) }), key && `${id}.${key}`);
+  edit((f) => ({ ...f, nodes: f.nodes.map((n) => (n.id === id ? { ...n, ...p } : n)) }), key && `${id}.${key}`);
 
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 30).replace(/-+$/, '') || 'step';
 const free = (base: string, taken: (id: string) => boolean) => { let id = base; for (let i = 2; taken(id); i++) id = `${base}-${i}`; return id; };
@@ -111,30 +111,62 @@ const blank: Record<Kind, Partial<FlowNode>> = {
   gate: { title: 'Ask me first', show: '' },
   end: { title: 'Finish', report: '' },
 };
-export function addNode(kind: Kind, at: { x: number; y: number }, from?: { node: string; out: string }) {
+export function addNode(kind: Kind, at: { x: number; y: number }, from?: { node: string; out: string }, more: Partial<FlowNode> = {}) {
   const f = get().flows[get().flowId!];
-  const id = free(kind === 'end' ? 'finish' : kind, (x) => f.nodes.some((n) => n.id === x));
+  const id = free(kind === 'end' ? 'finish' : more.title ? slug(more.title) : kind, (x) => f.nodes.some((n) => n.id === x));
   edit((f) => ({
-    ...f, nodes: [...f.nodes, { status: 'draft', ...blank[kind], id, kind, ...at } as FlowNode],
+    ...f, nodes: [...f.nodes, { status: 'approved', ...blank[kind], ...more, id, kind, ...at } as FlowNode],
     edges: from ? [...f.edges.filter((e) => !(e.from === from.node && e.out === from.out)), tie(f, from.node, from.out, id)] : f.edges,
   }));
   set({ sel: id });
 }
 /** Slip a new node into the middle of a thread. */
-export function insertNode(kind: Kind, edge: string) {
+export function insertNode(kind: Kind, edge: string, more: Partial<FlowNode> = {}) {
   const f = get().flows[get().flowId!], e = f.edges.find((x) => x.id === edge)!, a = f.nodes.find((n) => n.id === e.from)!, b = f.nodes.find((n) => n.id === e.to)!;
-  const id = free(kind, (x) => f.nodes.some((n) => n.id === x)), exit = { check: 'pass', gate: 'approve' }[kind as string] || 'done';
+  const id = free(more.title ? slug(more.title) : kind, (x) => f.nodes.some((n) => n.id === x)), exit = { check: 'pass', gate: 'approve' }[kind as string] || 'done';
   edit((f) => {
-    const g = { ...f, nodes: [...f.nodes, { status: 'draft', ...blank[kind], id, kind, x: ((a.x || 0) + (b.x || 0)) / 2, y: ((a.y || 0) + (b.y || 0)) / 2 } as FlowNode], edges: f.edges.map((x) => (x.id === edge ? { ...x, to: id } : x)) };
+    const g = { ...f, nodes: [...f.nodes, { status: 'approved', ...blank[kind], ...more, id, kind, x: ((a.x || 0) + (b.x || 0)) / 2, y: ((a.y || 0) + (b.y || 0)) / 2 } as FlowNode], edges: f.edges.map((x) => (x.id === edge ? { ...x, to: id } : x)) };
     return layout({ ...g, edges: [...g.edges, tie(g, id, exit, e.to)] }) as Flow;
   });
   set({ sel: id, fit: get().fit + 1 });
 }
+/** The step a skill becomes when it is stitched in. */
+export const stepFor = (s: Skill): Partial<FlowNode> => ({ title: s.name, goal: `Do the “${s.name}” part of the task. ${s.about}`.trim(), skills: [s.id] });
+/** Stitch a skill in after the selected step, or as the last one before the finish. */
+export function stitchIn(s: Skill) {
+  const f = get().flows[get().flowId!], from = f.nodes.find((n) => n.id === get().sel && n.kind !== 'end');
+  const start = from || f.nodes.find((n) => n.kind === 'start')!;
+  let e = from && edgeFrom(f, from.id, outs(from)[0].id);
+  // Walk the main path and keep the last thread that is not already past the work.
+  if (!from) for (let at: FlowNode | undefined = start, seen = new Set<string>(); at && at.kind !== 'end' && !seen.has(at.id);) {
+    seen.add(at.id); const next: any = edgeFrom(f, at.id, outs(at)[0].id); if (!next) { e = undefined; break; } e = next; at = f.nodes.find((n) => n.id === next.to);
+  }
+  if (e) return insertNode('step', e.id, stepFor(s));
+  const last = from || f.nodes.filter((n) => n.kind !== 'end').at(-1)!;
+  addNode('step', { x: (last.x || 0) + 320, y: last.y || 0 }, { node: last.id, out: outs(last)[0].id }, stepFor(s));
+}
+export const attach = (node: string, skill: string) => edit((f) => ({ ...f, nodes: f.nodes.map((n) => (n.id === node && n.kind === 'step' && !n.skills?.includes(skill) ? { ...n, skills: [...(n.skills || []), skill] } : n)) }));
+
+/** A whole workflow from skills in order, with the two extras most people want. */
+export function stitched(name: string, about: string, skills: Skill[], { ask, command }: { ask: boolean; command: string }): Flow {
+  const nodes: any[] = [{ id: 'start', kind: 'start', title: 'Start' }], edges: any[] = [];
+  let from = 'start', out = 'go', n = 0;
+  const tie = (to: string) => edges.push({ id: `t${++n}`, from, out, to });
+  skills.forEach((s, i) => {
+    const id = free(slug(s.name), (x) => nodes.some((y) => y.id === x));
+    tie(id); nodes.push({ ...blank.step, ...stepFor(s), id, kind: 'step' }); from = id; out = 'done';
+    if (ask && i === 0) { tie('ask-me'); nodes.push({ id: 'ask-me', kind: 'gate', title: 'Ask me first', show: 'what you found or plan to do, in under 12 lines' }); edges.push({ id: `t${++n}`, from: 'ask-me', out: 'changes', to: id }); from = 'ask-me'; out = 'approve'; }
+  });
+  if (command.trim()) { const back = from === 'ask-me' ? nodes[1].id : from; tie('must-pass'); nodes.push({ id: 'must-pass', kind: 'check', title: 'Must pass', command: command.trim(), timeout: 100 }); edges.push({ id: `t${++n}`, from: 'must-pass', out: 'fail', to: back }); from = 'must-pass'; out = 'pass'; }
+  tie('finish'); nodes.push({ id: 'finish', kind: 'end', title: 'Finish', report: 'Tell the user what changed and how it was checked, in a few lines.' });
+  return layout({ id: '', name: name.trim() || 'My workflow', about, version: 1, nodes: nodes.map((x) => ({ status: 'approved', ...x })), edges } as any) as any;
+}
+
 export function duplicate(id: string) {
   const f = get().flows[get().flowId!], n = f.nodes.find((x) => x.id === id);
   if (!n || n.kind === 'start') return;
   const next = free(`${n.id}-copy`.slice(0, 34), (x) => f.nodes.some((y) => y.id === x));
-  edit((f) => ({ ...f, nodes: [...f.nodes, { ...n, id: next, title: `${n.title} copy`, status: 'draft', history: undefined, x: (n.x || 0) + 40, y: (n.y || 0) + 180 }] }));
+  edit((f) => ({ ...f, nodes: [...f.nodes, { ...n, id: next, title: `${n.title} copy`, history: undefined, x: (n.x || 0) + 40, y: (n.y || 0) + 180 }] }));
   set({ sel: next });
 }
 const tie = (f: Flow, from: string, out: string, to: string): Edge => ({ id: free(`t${f.edges.length + 1}`, (x) => f.edges.some((e) => e.id === x)), from, out, to });
@@ -157,7 +189,7 @@ export function removeNode(id: string) {
 export function setOutcomes(id: string, next: FlowNode['outcomes']) {
   edit((f) => {
     const node = f.nodes.find((n) => n.id === id)!;
-    const before = outs(node), changed = { ...node, status: 'draft' as const, outcomes: next?.length ? next : undefined }, after = outs(changed);
+    const before = outs(node), changed = { ...node, outcomes: next?.length ? next : undefined }, after = outs(changed);
     return {
       ...f, nodes: f.nodes.map((n) => (n.id === id ? changed : n)),
       // Threads follow a renamed outcome by position.
@@ -173,11 +205,17 @@ export function setOutcomes(id: string, next: FlowNode['outcomes']) {
 export const tidy = () => { edit((f) => layout(f) as Flow); set({ fit: get().fit + 1 }); };
 export const approveAll = () => edit((f) => ({ ...f, nodes: f.nodes.map((n) => ({ ...n, status: 'approved' as const })) }));
 
+/** Keep a flow an AI made, and first any skills it wrote along the way. */
+export async function keepFlow(f: Flow, skills: Skill[] = []) {
+  const ids: Record<string, string> = {};
+  for (const s of skills) { const k = await saveSkill({ ...s, id: '' }); if (k) ids[s.id] = k.id; }
+  await createFlow({ ...f, nodes: f.nodes.map((n) => (n.skills ? { ...n, skills: n.skills.map((k) => ids[k] || k) } : n)) });
+}
 export async function createFlow(f?: Flow) {
   const base: Flow = f || layout({
-    id: '', name: 'Untitled', about: '', version: 1,
-    nodes: [{ id: 'start', kind: 'start', title: 'Start', status: 'approved' }, { ...blank.step, id: 'step', kind: 'step', status: 'draft' }, { ...blank.end, id: 'finish', kind: 'end', status: 'approved' }],
-    edges: [{ id: 't1', from: 'start', out: 'go', to: 'step' }, { id: 't2', from: 'step', out: 'done', to: 'finish' }],
+    id: '', name: 'My workflow', about: '', version: 1,
+    nodes: [{ id: 'start', kind: 'start', title: 'Start', status: 'approved' }, { ...blank.end, id: 'finish', kind: 'end', status: 'approved' }],
+    edges: [{ id: 't1', from: 'start', out: 'go', to: 'finish' }],
   } as any) as any;
   const id = free(slug(base.name), (x) => !!get().flows[x]);
   const { issues, publishedAt, ...rest } = base;
@@ -222,7 +260,7 @@ export async function setRepo(dir: string) {
 
 /* AI */
 let quit: AbortController | null = null;
-export async function askAI(a: Pick<Ask, 'task' | 'ask' | 'node' | 'skill'>) {
+export async function askAI(a: Pick<Ask, 'task' | 'ask' | 'node' | 'skill' | 'use'>) {
   quit?.abort();
   const mine = (quit = new AbortController());
   const flow = get().flowId ? get().flows[get().flowId!] : undefined;
@@ -239,9 +277,9 @@ export const closeAsk = () => { quit?.abort(); set({ ask: null }); };
 
 /* plugins */
 /** Publish, then put it into each editor in turn, reporting as each one lands. */
-export async function installPack(name: string, flows: string[], targets: string[], on: (target: string, state: 'busy' | 'done' | string) => void) {
+export async function installPack(name: string, flows: string[], skills: string[], targets: string[], on: (target: string, state: 'busy' | 'done' | string) => void) {
   for (const id of flows) if (get().flows[id]) await flush(id);
-  const r = await call('POST', '/api/publish', { name, flows, targets });
+  const r = await call('POST', '/api/publish', { name, flows, skills, targets });
   for (const t of targets) {
     on(t, 'busy');
     const least = new Promise((ok) => setTimeout(ok, 900)); // let the needle finish

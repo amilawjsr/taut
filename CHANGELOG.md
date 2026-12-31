@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.0-beta.3
+
+Taut now explains itself, and starts with skills.
+
+- A start page with four stages: connect your AI, make skills, stitch a workflow, use it in your editor.
+- A skill editor. Write one, or let AI draft one, or a set of six that belong together. Changes save by
+  themselves.
+- Stitch a workflow by clicking skills in order. Add a point where the agent waits for you, or a command
+  that must pass. On the canvas, skills sit in a tray: click one, or drag it where you want it.
+- AI can write the skills a new workflow needs, not only the workflow.
+- A skill can be installed on its own, with its own command.
+- The exact command to type is shown before and after you install, taken apart so you can see what each
+  part means.
+- A guide to the whole idea, six words to know, and a tour of the canvas.
+- Grok Build is new, for installing and for drafting. Antigravity can now draft too. Both were built from
+  their documentation and have not been run against the real tools yet.
+- One line installs Taut on Mac, Linux and Windows. The Windows app is gone; use the terminal there.
+- What you make yourself needs no approval. Only what AI wrote does.
+- Workflows are drawn larger, in shorter rows.
+
 ## 0.1.0-beta.2
 
 - Flows now work from start to finish on computers without Node.js, when you use the Mac or Windows
