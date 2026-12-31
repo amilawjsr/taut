@@ -1,8 +1,8 @@
 class Taut < Formula
-  desc "Design how your coding agent works, then install it in your editor"
+  desc "Make skills and workflows for your coding agent"
   homepage "https://github.com/amilawjsr/taut"
-  url "https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.2/taut-studio-0.1.0-beta.2.tgz"
-  sha256 "5f613ebad04ac78f800bdbd0e2aecd1bb6a74ff7674072749b702c0b7a8e5fe7"
+  url "https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.3/taut-studio-0.1.0-beta.3.tgz"
+  sha256 "024dcef8085147e33b9e587f6fd12fad034ee5c5f7055bb0746e6f4dd9bd29af"
   license "MIT"
 
   depends_on "node"
