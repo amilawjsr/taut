@@ -1,0 +1,209 @@
+import { create } from 'zustand';
+import { layout } from '../../core/layout.js';
+import { outs } from '../../core/engine.js';
+import type { Edge, Flow, FlowNode, Kind, Repo, Run, Skill } from './types';
+
+export async function call<T = any>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, { method, signal, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  } catch (e: any) {
+    if (e.name === 'AbortError') throw e;
+    throw new Error('The studio’s server is not answering. Start it again with “npm start”.');
+  }
+  const data = await r.json().catch(() => ({ error: 'Unreadable answer from the server.' }));
+  if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+export type Mode = 'design' | 'rehearse' | 'runs';
+/** A pending or finished request for AI versions. */
+export interface Ask {
+  task: 'flows' | 'edit' | 'step' | 'skill'; ask: string; node?: string; skill?: Skill | null;
+  state: 'busy' | 'ready' | 'error'; since: number; options?: any[]; error?: string; used?: { read: number; wrote: number } | null;
+}
+
+interface S {
+  ready: boolean; flows: Record<string, Flow>; skills: Record<string, Skill>; runs: Run[]; repo: Repo | null; packs: Record<string, any>;
+  ai: { ready: boolean; name: string | null }; targets: { id: string; name: string }[]; home: string;
+  page: 'flows' | 'skills'; flowId: string | null; mode: Mode; sel: string | null; runId: string | null;
+  ask: Ask | null; sheet: 'publish' | null; toast: string | null; past: Flow[]; future: Flow[]; fit: number;
+}
+
+export const useStore = create<S>(() => ({
+  ready: false, flows: {}, skills: {}, runs: [], repo: null, packs: {}, ai: { ready: false, name: null }, targets: [], home: '',
+  page: 'flows', flowId: null, mode: 'design', sel: null, runId: null, ask: null, sheet: null, toast: null, past: [], future: [], fit: 0,
+}));
+const set = useStore.setState, get = useStore.getState;
+const byId = <T extends { id: string }>(a: T[]) => Object.fromEntries(a.map((x) => [x.id, x]));
+
+let toastTimer: any;
+export const say = (toast: string) => { set({ toast }); clearTimeout(toastTimer); toastTimer = setTimeout(() => set({ toast: null }), 5000); };
+const oops = (e: any) => { if (e.name !== 'AbortError') say(e.message); };
+
+export async function boot() {
+  const s = await call('GET', '/api/state');
+  set({ ...s, flows: byId(s.flows), skills: byId(s.skills), ready: true });
+  const read = () => {
+    const [, page, id, mode] = location.hash.split('/');
+    if (page === 'flow' && get().flows[id]) set({ flowId: id, mode: (['rehearse', 'runs'].includes(mode) ? mode : 'design') as Mode, sel: null, past: [], future: [], fit: get().fit + 1 });
+    else set({ flowId: null, page: page === 'skills' ? 'skills' : 'flows', sel: null });
+  };
+  addEventListener('hashchange', read); read();
+  const pull = () => call<Run[]>('GET', '/api/runs').then((runs) => set({ runs })).catch(() => {});
+  pull();
+  new EventSource('/api/live').onmessage = pull;
+  // Transcripts can lag a step behind the run log, so look again while something is live.
+  setInterval(() => { if (get().runs.some((r) => r.status === 'running')) pull(); }, 4000);
+}
+export const go = (path: string) => { location.hash = path; };
+
+/* flows */
+const timers: Record<string, any> = {};
+function persist(f: Flow) {
+  clearTimeout(timers[f.id]);
+  timers[f.id] = setTimeout(() => call('PUT', '/api/flow', f).catch(oops), 350);
+}
+export async function flush(id: string) { clearTimeout(timers[id]); await call('PUT', '/api/flow', get().flows[id]); }
+
+let lastEdit = { key: '', at: 0 };
+/** Change the open flow. Edits with the same key in quick succession undo as one. */
+export function edit(fn: (f: Flow) => Flow, key = '') {
+  const s = get(), f = s.flows[s.flowId!];
+  const next = fn(f);
+  if (next === f) return;
+  const now = Date.now(), merge = key && key === lastEdit.key && now - lastEdit.at < 1200;
+  lastEdit = { key, at: now };
+  set({ flows: { ...s.flows, [f.id]: next }, past: merge ? s.past : [...s.past.slice(-60), f], future: [] });
+  persist(next);
+}
+export function undo(dir: 1 | -1 = 1) {
+  const s = get(), f = s.flows[s.flowId!];
+  const from = dir === 1 ? s.past : s.future, f2 = from.at(-1);
+  if (!f2) return;
+  const rest = from.slice(0, -1);
+  set({ flows: { ...s.flows, [f.id]: f2 }, past: dir === 1 ? rest : [...s.past, f], future: dir === 1 ? [...s.future, f] : rest });
+  persist(f2);
+}
+/** Text changes send a step back to draft; approving it is a separate act. */
+export const patch = (id: string, p: Partial<FlowNode>, key = '') =>
+  edit((f) => ({ ...f, nodes: f.nodes.map((n) => (n.id === id ? { ...n, status: n.kind === 'start' ? 'approved' : 'draft', ...p } : n)) }), key && `${id}.${key}`);
+
+export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 30).replace(/-+$/, '') || 'step';
+const free = (base: string, taken: (id: string) => boolean) => { let id = base; for (let i = 2; taken(id); i++) id = `${base}-${i}`; return id; };
+
+const blank: Record<Kind, Partial<FlowNode>> = {
+  start: { title: 'Start', status: 'approved' },
+  step: { title: 'New step', goal: '', where: 'here', tier: 'standard', budget: 8000, words: 80 },
+  check: { title: 'New check', command: '', timeout: 100 },
+  gate: { title: 'Ask me first', show: '' },
+  end: { title: 'Finish', report: '' },
+};
+export function addNode(kind: Kind, at: { x: number; y: number }, from?: { node: string; out: string }) {
+  const f = get().flows[get().flowId!];
+  const id = free(kind === 'end' ? 'finish' : kind, (x) => f.nodes.some((n) => n.id === x));
+  edit((f) => ({
+    ...f, nodes: [...f.nodes, { status: 'draft', ...blank[kind], id, kind, ...at } as FlowNode],
+    edges: from ? [...f.edges.filter((e) => !(e.from === from.node && e.out === from.out)), tie(f, from.node, from.out, id)] : f.edges,
+  }));
+  set({ sel: id });
+}
+const tie = (f: Flow, from: string, out: string, to: string): Edge => ({ id: free(`t${f.edges.length + 1}`, (x) => f.edges.some((e) => e.id === x)), from, out, to });
+export const connect = (from: string, out: string, to: string) => edit((f) => ({ ...f, edges: [...f.edges.filter((e) => !(e.from === from && e.out === out)), tie(f, from, out, to)] }));
+export const removeEdge = (id: string) => edit((f) => ({ ...f, edges: f.edges.filter((e) => e.id !== id) }));
+export function removeNode(id: string) {
+  edit((f) => {
+    const n = f.nodes.find((x) => x.id === id);
+    if (!n || n.kind === 'start') return f;
+    // Heal the gap when the step sat on a simple line.
+    const into = f.edges.filter((e) => e.to === id), exits = f.edges.filter((e) => e.from === id && e.to !== id);
+    const heal = exits.length === 1 || n.kind === 'check' ? exits.find((e) => e.out !== 'fail') : null;
+    return {
+      ...f, nodes: f.nodes.filter((x) => x.id !== id).map((x) => (x.reads?.includes(id) ? { ...x, reads: x.reads.filter((r) => r !== id) } : x)),
+      edges: f.edges.filter((e) => e.from !== id && e.to !== id).concat(heal ? into.filter((e) => e.from !== id).map((e) => ({ ...e, to: heal.to })) : []),
+    };
+  });
+  set({ sel: null });
+}
+export function setOutcomes(id: string, next: FlowNode['outcomes']) {
+  edit((f) => {
+    const node = f.nodes.find((n) => n.id === id)!;
+    const before = outs(node), changed = { ...node, status: 'draft' as const, outcomes: next?.length ? next : undefined }, after = outs(changed);
+    return {
+      ...f, nodes: f.nodes.map((n) => (n.id === id ? changed : n)),
+      // Threads follow a renamed outcome by position.
+      edges: f.edges.flatMap((e) => {
+        if (e.from !== id) return [e];
+        if (after.some((o) => o.id === e.out)) return [e];
+        const i = before.findIndex((o) => o.id === e.out), to = after[i];
+        return to && !before.some((o) => o.id === to.id) ? [{ ...e, out: to.id }] : [];
+      }),
+    };
+  }, `${id}.outcomes`);
+}
+export const tidy = () => { edit((f) => layout(f) as Flow); set({ fit: get().fit + 1 }); };
+export const approveAll = () => edit((f) => ({ ...f, nodes: f.nodes.map((n) => ({ ...n, status: 'approved' as const })) }));
+
+export async function createFlow(f?: Flow) {
+  const base: Flow = f || layout({
+    id: '', name: 'Untitled', about: '', version: 1,
+    nodes: [{ id: 'start', kind: 'start', title: 'Start', status: 'approved' }, { ...blank.step, id: 'step', kind: 'step', status: 'draft' }, { ...blank.end, id: 'finish', kind: 'end', status: 'approved' }],
+    edges: [{ id: 't1', from: 'start', out: 'go', to: 'step' }, { id: 't2', from: 'step', out: 'done', to: 'finish' }],
+  } as any) as any;
+  const id = free(slug(base.name), (x) => !!get().flows[x]);
+  const { issues, publishedAt, ...rest } = base;
+  const flow = { ...rest, id, version: 1 };
+  try { await call('PUT', '/api/flow', flow); } catch (e) { return oops(e); }
+  set({ flows: { ...get().flows, [id]: flow } });
+  go(`/flow/${id}`);
+}
+/** Until its first publish, a flow's command follows its name. */
+export async function rename(name: string) {
+  const s = get(), f = s.flows[s.flowId!];
+  if (!name.trim() || name === f.name) return;
+  const want = slug(name);
+  if (f.publishedAt || want === f.id) return edit((x) => ({ ...x, name }));
+  const id = free(want, (x) => !!s.flows[x]);
+  const { [f.id]: _, ...others } = s.flows;
+  clearTimeout(timers[f.id]);
+  try { await call('PUT', '/api/flow', { ...f, id, name }); await call('DELETE', '/api/flow', { id: f.id }); } catch (e) { return oops(e); }
+  set({ flows: { ...others, [id]: { ...f, id, name } } });
+  go(`/flow/${id}/${s.mode}`);
+}
+export async function deleteFlow(id: string) {
+  clearTimeout(timers[id]);
+  const { [id]: gone, ...rest } = get().flows;
+  try { await call('DELETE', '/api/flow', { id }); set({ flows: rest }); say(`Deleted ${gone.name}.`); } catch (e) { oops(e); }
+}
+
+/* skills */
+export async function saveSkill(s: Skill) {
+  const skill = { ...s, id: s.id || free(slug(s.name), (x) => !!get().skills[x]) };
+  try { await call('PUT', '/api/skill', skill); set({ skills: { ...get().skills, [skill.id]: skill } }); return skill; } catch (e) { oops(e); }
+}
+export async function deleteSkill(id: string) {
+  const { [id]: _, ...rest } = get().skills;
+  try { await call('DELETE', '/api/skill', { id }); set({ skills: rest }); } catch (e) { oops(e); }
+}
+
+export async function setRepo(dir: string) {
+  const { repo } = await call('PUT', '/api/repo', { dir });
+  set({ repo });
+}
+
+/* AI */
+let quit: AbortController | null = null;
+export async function askAI(a: Pick<Ask, 'task' | 'ask' | 'node' | 'skill'>) {
+  quit?.abort();
+  const mine = (quit = new AbortController());
+  const flow = get().flowId ? get().flows[get().flowId!] : undefined;
+  set({ ask: { ...a, state: 'busy', since: Date.now() } });
+  try {
+    const r = await call('POST', '/api/ai', { ...a, goal: a.ask, flow }, mine.signal);
+    if (!r.options.length) throw new Error('The AI returned no versions. Try again with a little more detail.');
+    set({ ask: { ...a, state: 'ready', since: 0, options: r.options, used: r.used } });
+  } catch (e: any) {
+    if (e.name !== 'AbortError') set({ ask: { ...a, state: 'error', since: 0, error: e.message } });
+  }
+}
+export const closeAsk = () => { quit?.abort(); set({ ask: null }); };

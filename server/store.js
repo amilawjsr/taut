@@ -1,0 +1,42 @@
+// Flows and skills are plain JSON under ~/.taut, one file each, easy to diff.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { layout } from '../core/layout.js';
+import { flows as seedFlows } from '../seed/flows.js';
+import { skills as seedSkills } from '../seed/skills.js';
+
+export const HOME = process.env.TAUT_HOME || path.join(os.homedir(), '.taut');
+const ID = /^[a-z][a-z0-9-]{0,39}$/;
+export const okId = (id) => ID.test(id);
+
+export const readJson = (f, or = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return or; } };
+export function writeJson(f, value) {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 1));
+  fs.renameSync(tmp, f);
+}
+
+const file = (kind, id) => { if (!okId(id)) throw Object.assign(new Error('That name cannot be used as a file name.'), { status: 400 }); return path.join(HOME, kind, `${id}.json`); };
+const all = (kind) => {
+  const dir = path.join(HOME, kind);
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))).filter(Boolean) : [];
+};
+
+export const store = {
+  flows: () => all('flows'), skills: () => all('skills'),
+  flow: (id) => readJson(file('flows', id)),
+  saveFlow: (f) => { writeJson(file('flows', f.id), f); return f; },
+  saveSkill: (s) => { writeJson(file('skills', s.id), s); return s; },
+  removeFlow: (id) => fs.rmSync(file('flows', id), { force: true }),
+  removeSkill: (id) => fs.rmSync(file('skills', id), { force: true }),
+  prefs: () => readJson(path.join(HOME, 'prefs.json'), {}),
+  savePrefs: (p) => writeJson(path.join(HOME, 'prefs.json'), { ...store.prefs(), ...p }),
+};
+
+export function firstRun() {
+  if (fs.existsSync(path.join(HOME, 'flows'))) return;
+  for (const f of seedFlows) store.saveFlow({ ...layout(f), madeAt: Date.now() });
+  for (const s of seedSkills) store.saveSkill(s);
+}

@@ -1,0 +1,401 @@
+{
+ "id": "demo",
+ "flow": {
+  "id": "build",
+  "name": "Build",
+  "about": "Add a feature. Small ones go straight through; bigger ones get a plan and a second pair of eyes.",
+  "version": 1,
+  "tries": 3,
+  "nodes": [
+   {
+    "id": "start",
+    "kind": "start",
+    "title": "Start",
+    "status": "approved",
+    "x": 0,
+    "y": 18
+   },
+   {
+    "id": "size",
+    "kind": "step",
+    "title": "Size it up",
+    "where": "here",
+    "tier": "standard",
+    "words": 50,
+    "status": "approved",
+    "goal": "Decide how big this change is by looking at the code it would touch.",
+    "rules": [
+     "Look at no more than five files."
+    ],
+    "budget": 5000,
+    "handoff": "the files involved and the one thing most likely to go wrong",
+    "outcomes": [
+     {
+      "id": "small",
+      "when": "one place, no new concept, easy to undo"
+     },
+     {
+      "id": "large",
+      "when": "anything else"
+     }
+    ],
+    "x": 204,
+    "y": 0
+   },
+   {
+    "id": "map",
+    "kind": "step",
+    "title": "Map the ground",
+    "where": "fresh",
+    "tier": "standard",
+    "words": 160,
+    "status": "approved",
+    "goal": "Find what this feature has to fit into: the closest existing example, the data it uses, and everything that would call it.",
+    "rules": [
+     "Read only.",
+     "Quote paths and lines, not whole files."
+    ],
+    "done": "Someone could plan the change from your notes without opening the repository.",
+    "handoff": "closest example, data shapes, callers and constraints, each with path and line",
+    "budget": 20000,
+    "skills": [
+     "show-proof"
+    ],
+    "reads": [
+     "size"
+    ],
+    "x": 544,
+    "y": 104
+   },
+   {
+    "id": "plan",
+    "kind": "step",
+    "title": "Plan it",
+    "where": "here",
+    "tier": "standard",
+    "words": 80,
+    "status": "approved",
+    "goal": "Write the plan: what the user will be able to do, the files you will change in order, and how you will know it works.",
+    "rules": [
+     "Pick one approach. Mention another only if the choice is hard to reverse.",
+     "Turn every open question into a default the user can veto."
+    ],
+    "budget": 6000,
+    "x": 884,
+    "y": 104
+   },
+   {
+    "id": "agree",
+    "kind": "gate",
+    "title": "Agree on the plan",
+    "show": "the plan, in under 15 lines, with your defaults marked",
+    "status": "approved",
+    "x": 1224,
+    "y": 122
+   },
+   {
+    "id": "make",
+    "kind": "step",
+    "title": "Make it",
+    "where": "here",
+    "tier": "standard",
+    "words": 90,
+    "status": "approved",
+    "goal": "Build the feature, with tests for the behaviour it adds.",
+    "rules": [
+     "Copy the closest existing pattern before you invent one."
+    ],
+    "done": "It does what was asked. The tests run on their own after this step.",
+    "handoff": "what changed, file by file, and anything you decided on the way",
+    "budget": 30000,
+    "skills": [
+     "small-diff",
+     "test-behaviour",
+     "read-the-error"
+    ],
+    "x": 0,
+    "y": 402
+   },
+   {
+    "id": "tests",
+    "kind": "check",
+    "title": "All tests",
+    "command": "npm test",
+    "timeout": 100,
+    "status": "approved",
+    "x": 340,
+    "y": 424
+   },
+   {
+    "id": "review",
+    "kind": "step",
+    "title": "Review it cold",
+    "where": "fresh",
+    "tier": "deep",
+    "words": 140,
+    "status": "approved",
+    "goal": "Review the uncommitted changes in this repository against the task.",
+    "rules": [
+     "Edit nothing.",
+     "Start from git diff, plus untracked files."
+    ],
+    "handoff": "each problem with path, line and the case that breaks, or “none”",
+    "budget": 15000,
+    "skills": [
+     "cold-read"
+    ],
+    "reads": [
+     "make"
+    ],
+    "outcomes": [
+     {
+      "id": "ship",
+      "when": "nothing that needs fixing"
+     },
+     {
+      "id": "rework",
+      "when": "at least one real problem"
+     }
+    ],
+    "x": 664,
+    "y": 402
+   },
+   {
+    "id": "finish",
+    "kind": "end",
+    "title": "Finish",
+    "report": "Tell the user what they can do now, how it was checked, and anything you noticed but left alone.",
+    "status": "approved",
+    "x": 1004,
+    "y": 420
+   }
+  ],
+  "edges": [
+   {
+    "id": "t1",
+    "from": "start",
+    "out": "go",
+    "to": "size"
+   },
+   {
+    "id": "t2",
+    "from": "size",
+    "out": "small",
+    "to": "make"
+   },
+   {
+    "id": "t3",
+    "from": "size",
+    "out": "large",
+    "to": "map"
+   },
+   {
+    "id": "t4",
+    "from": "map",
+    "out": "done",
+    "to": "plan"
+   },
+   {
+    "id": "t5",
+    "from": "plan",
+    "out": "done",
+    "to": "agree"
+   },
+   {
+    "id": "t6",
+    "from": "agree",
+    "out": "approve",
+    "to": "make"
+   },
+   {
+    "id": "t7",
+    "from": "agree",
+    "out": "changes",
+    "to": "plan"
+   },
+   {
+    "id": "t8",
+    "from": "make",
+    "out": "done",
+    "to": "tests"
+   },
+   {
+    "id": "t9",
+    "from": "tests",
+    "out": "pass",
+    "to": "review"
+   },
+   {
+    "id": "t10",
+    "from": "tests",
+    "out": "fail",
+    "to": "make"
+   },
+   {
+    "id": "t11",
+    "from": "review",
+    "out": "ship",
+    "to": "finish"
+   },
+   {
+    "id": "t12",
+    "from": "review",
+    "out": "rework",
+    "to": "make"
+   }
+  ],
+  "madeAt": 1798739343399,
+  "library": {
+   "show-proof": {
+    "name": "Show proof",
+    "body": "Back every claim with something you saw this session: a path and line, or what a command printed. Mark anything else “unverified”. If two sources disagree, trust the running code over comments and docs."
+   },
+   "small-diff": {
+    "name": "Small diff",
+    "body": "Touch only the lines the task needs. Match the style around them. If you see something else worth fixing, note it for the final report and leave it alone. Before you finish, read your own diff and remove anything you cannot justify from the task."
+   },
+   "test-behaviour": {
+    "name": "Test behaviour",
+    "body": "Test through the public entry point, one behaviour per test, named after what the user would notice. Watch each new test fail for the right reason before you make it pass. Fake only what is slow, random or outside this repo."
+   },
+   "read-the-error": {
+    "name": "Read the error",
+    "body": "Before you change anything, say in one line what the failure output proves and what it rules out. Change one thing per attempt. If the same failure comes back twice, your theory is wrong: go one level closer to the source and look again."
+   },
+   "cold-read": {
+    "name": "Cold read",
+    "body": "Judge the diff against the task, not against the author’s explanation. For each changed path ask: what input breaks this, who else calls it, what happens when it fails halfway? Report only problems you can describe with a concrete failing case, worst first. “No problems found” is a valid result."
+   }
+  }
+ },
+ "status": "finished",
+ "startedAt": 1798739496717,
+ "endedAt": 1798739532174,
+ "last": 1798739532174,
+ "cwd": "/code/parcel",
+ "host": "claude",
+ "node": "finish",
+ "open": true,
+ "waiting": false,
+ "steps": [
+  {
+   "seq": 0,
+   "node": "start",
+   "at": 1798739496718,
+   "card": 0,
+   "out": "go",
+   "left": 1798739496718,
+   "use": {
+    "setup": 0,
+    "read": 0,
+    "wrote": 0,
+    "reread": 0,
+    "replies": 0
+   },
+   "models": []
+  },
+  {
+   "seq": 1,
+   "node": "size",
+   "at": 1798739496719,
+   "card": 91,
+   "out": "small",
+   "left": 1798739501140,
+   "note": "src/quote.js, test/quote.test.js. Main risk: undefined insuredValue must add nothing, while the minimum of 1 applies to any insured value, including 0 (interpretation to decide).",
+   "use": {
+    "setup": 7090,
+    "read": 712,
+    "wrote": 360,
+    "reread": 78025,
+    "replies": 3
+   },
+   "models": [
+    "claude-sonnet-5-6"
+   ]
+  },
+  {
+   "seq": 2,
+   "node": "make",
+   "at": 1798739501141,
+   "card": 280,
+   "out": "done",
+   "left": 1798739514882,
+   "note": "src/quote.js: optional insuredValue adds max(2%, 1). test/quote.test.js: four tests, 8/8 pass. Decided: omitted means uninsured; 0 is insured (costs 1); negative or NaN throws RangeError; express surcharge excludes insurance; no rounding.",
+   "use": {
+    "setup": 0,
+    "read": 4927,
+    "wrote": 1660,
+    "reread": 154366,
+    "replies": 5
+   },
+   "models": [
+    "claude-sonnet-5-6"
+   ]
+  },
+  {
+   "seq": 3,
+   "node": "tests",
+   "at": 1798739514883,
+   "card": 0,
+   "out": "pass",
+   "left": 1798739515406,
+   "ms": 522,
+   "code": 0,
+   "use": {
+    "setup": 0,
+    "read": 0,
+    "wrote": 0,
+    "reread": 0,
+    "replies": 0
+   },
+   "models": []
+  },
+  {
+   "seq": 4,
+   "node": "review",
+   "at": 1798739515406,
+   "card": 75,
+   "out": "ship",
+   "left": 1798739529773,
+   "note": "None that needs fixing. Ran the suite: 8/8 pass. Probed the 2%/minimum boundary (49, 50, 51), 0, NaN and omitted: all match the task and recorded decisions. No other callers in src.\n\nNon-blocking, outside the stated contract: src/quote.js:8 only treats undefined as omitted, so quote({kg:1, insuredValue:null}) returns 5, not 4. insuredValue:Infinity returns Infinity. No caller in the repo passes either.",
+   "use": {
+    "setup": 26518,
+    "read": 5844,
+    "wrote": 1322,
+    "reread": 155843,
+    "replies": 6
+   },
+   "models": [
+    "claude-sonnet-5-6",
+    "claude-opus-5-6"
+   ]
+  },
+  {
+   "seq": 5,
+   "node": "finish",
+   "at": 1798739532174,
+   "card": 136,
+   "out": null,
+   "use": {
+    "setup": 0,
+    "read": 366,
+    "wrote": 454,
+    "reread": 34879,
+    "replies": 1
+   },
+   "models": [
+    "claude-sonnet-5-6"
+   ]
+  }
+ ],
+ "total": {
+  "setup": 33608,
+  "read": 11849,
+  "wrote": 3796,
+  "reread": 423113,
+  "replies": 15
+ },
+ "task": "Let quote() take an optional 'insuredValue'. Insurance adds 2% of that value to the price, with a minimum of 1.",
+ "source": "claude",
+ "instructions": 582
+}
