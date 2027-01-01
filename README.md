@@ -3,7 +3,9 @@
 Teach your coding agent how you work. Write short **skills**, stitch them into a **workflow**, and run
 the whole thing in Claude Code, Codex, Cursor and others with one command.
 
-![The start page: connect your AI, make skills, stitch a workflow, use it in your editor](docs/img/start.jpg)
+[![Taut in moving pictures](docs/img/film.gif)](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut-film.mp4)
+
+**[Watch the film, with sound (1:42)](https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut-film.mp4)**
 
 ## Install
 
@@ -18,13 +20,13 @@ brew tap amilawjsr/taut https://github.com/amilawjsr/taut && brew install amilaw
 **npm**, with Node 20 or newer. pnpm, yarn and bun take the same link.
 
 ```bash
-npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut-studio-0.1.0-beta.4.tgz
+npm install -g https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.5/taut-studio-0.1.0-beta.5.tgz
 ```
 
 **pipx**, with Python 3.9 or newer. It brings its own Node. `uv tool install` takes the same link.
 
 ```bash
-pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.4/taut_studio-0.1.0b4-py3-none-any.whl
+pipx install https://github.com/amilawjsr/taut/releases/download/v0.1.0-beta.5/taut_studio-0.1.0b5-py3-none-any.whl
 ```
 
 **Not sure?** This picks one of them for you:
@@ -42,12 +44,21 @@ skills and workflows stay in `~/.taut`.
 
 ## Your first ten minutes
 
+Press **Show me, step by step** on the start page. Seven short lessons point at the real thing, wait while you
+do it, and offer to do it with you. The **?** at the top right shows you around whichever page you are on.
+
+![A lesson: a card tied by a thread to the thing it is about](docs/img/lesson.jpg)
+
 | | Do this | What happens |
 | --- | --- | --- |
 | 1 | **Connect your AI.** Pick Claude Code, Codex, Cursor, Copilot, Antigravity or Grok Build | Taut asks that tool to write first drafts, signed in as you. No API key |
 | 2 | **Make skills.** Describe how you like something done and get six drafts, or write one yourself | Each is a short note, such as “plan first” or “small diff” |
 | 3 | **Stitch a workflow.** Click skills in order. Add a test that must pass, or a point where the agent waits for you | It opens on a canvas where you can change anything, and try it for free |
 | 4 | **Use it.** Name your plugin, tick your editors, press Install | Taut shows the exact command to type |
+
+Each finished stage weaves one more band of the cloth on the start page, in a pattern made from what you wrote.
+
+![The start page, with the cloth finished](docs/img/start.jpg)
 
 In a hurry? Skip to 4. Four ready-made workflows are included: Fix, Build, Reshape and Orient.
 

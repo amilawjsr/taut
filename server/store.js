@@ -19,9 +19,18 @@ export function writeJson(f, value) {
 }
 
 const file = (kind, id) => { if (!okId(id)) throw Object.assign(new Error('That name cannot be used as a file name.'), { status: 400 }); return path.join(HOME, kind, `${id}.json`); };
+const KINDS = ['start', 'step', 'check', 'gate', 'end'], TEXT = ['goal', 'done', 'handoff', 'command', 'show', 'report'];
+const words = (x) => x == null || (Array.isArray(x) && x.every((y) => typeof y === 'string'));
+const isNode = (n) => !!n && okId(n.id) && KINDS.includes(n.kind) && typeof n.title === 'string' && TEXT.every((k) => n[k] == null || typeof n[k] === 'string')
+  && ['skills', 'rules', 'reads'].every((k) => words(n[k])) && (n.outcomes == null || (Array.isArray(n.outcomes) && n.outcomes.every((o) => typeof o?.id === 'string')));
+/** Everything the canvas relies on. Loose ends are fine; the wrong kind of value is not. */
+export const isFlow = (b) => !!b && okId(b.id) && typeof b.name === 'string' && Array.isArray(b.nodes) && Array.isArray(b.edges)
+  && b.nodes.every(isNode) && b.nodes.some((n) => n.kind === 'start') && b.edges.every((e) => e && [e.id, e.from, e.out, e.to].every((x) => typeof x === 'string'));
+export const isSkill = (b) => !!b && okId(b.id) && typeof b.name === 'string' && !!b.name.trim() && typeof b.body === 'string';
+
 const all = (kind) => {
   const dir = path.join(HOME, kind);
-  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))).filter(Boolean) : [];
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))).filter(kind === 'flows' ? isFlow : isSkill) : [];
 };
 
 export const store = {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 
 const paths: Record<string, ReactNode> = {
   step: <path d="M4 17 17 4l3 3L7 20H4zM14 7l3 3" />,
@@ -68,4 +68,15 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export function Copy({ text }: { text: string }) {
   const [ok, setOk] = useState<boolean | null>(null);
   return <div className="copy"><code>{text}</code><button type="button" className="icon" aria-label={ok ? 'Copied' : 'Copy'} title={ok === false ? 'Copying was blocked. Select the text instead.' : 'Copy'} onClick={() => navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(null), 1400); }, () => setOk(false))}><Icon name={ok ? 'ok' : ok === false ? 'close' : 'copy'} size={16} /></button></div>;
+}
+
+/** A fault in one part stays in that part. `quiet` parts, such as pictures, simply go away. */
+export class Safe extends Component<{ children: ReactNode; quiet?: boolean }, { err: string }> {
+  state = { err: '' };
+  static getDerivedStateFromError(e: any) { return { err: String(e?.message || e) }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    if (this.props.quiet) return null;
+    return <main className="page"><header className="lead"><div><h1>This page has a knot in it</h1><p>Your work is saved. Reload to carry on, or open another page.</p></div></header><p className="muted mono">{this.state.err}</p><p className="choose"><button className="btn weld" onClick={() => location.reload()}>Reload</button></p></main>;
+  }
 }

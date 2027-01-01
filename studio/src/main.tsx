@@ -7,14 +7,15 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { problems } from '../../core/engine.js';
-import { Area, Icon, Logo } from './bits';
+import { Area, Icon, Logo, Safe } from './bits';
 import { Canvas } from './Canvas';
 import { Compare } from './Compare';
 import { Connect } from './Connect';
 import { Guide } from './Guide';
 import { Home } from './Home';
 import { SkillEditor, Skills } from './Skills';
-import { startTour, Tour, Tray } from './Tray';
+import { Tray } from './Tray';
+import { Coach, lessonHere, startLesson } from './Walk';
 import { NewWorkflow, Workflows } from './Workflows';
 import { Inspector, Summary } from './Inspector';
 import { Install } from './Install';
@@ -44,10 +45,10 @@ function Bar({ flow }: { flow?: Flow }) {
       {live && <button className="livepill" onClick={() => { useStore.setState({ runId: live.id }); go(`/flow/${live.flow.id}/runs`); }}>{live.waiting ? `${live.flow.name} is waiting for you` : `${live.flow.name} is running`}</button>}
       {!flow && <button className="btn quiet aiwho" onClick={() => useStore.setState({ sheet: 'connect' })}><i className={`dot ${ai.ready ? 'running' : 'left'}`} />{ai.ready ? ai.name || 'Looking for your AI' : 'Connect an AI'}</button>}
       {flow && mode === 'design' && <>
-        <button className="icon" aria-label="Show me around" title="Show me around" onClick={startTour}><Icon name="help" /></button>
         <button className="icon" aria-label="Undo" disabled={!past.length} onClick={() => undo(1)}><Icon name="undo" /></button>
         <button className="icon" aria-label="Redo" disabled={!future.length} onClick={() => undo(-1)}><Icon name="redo" /></button>
       </>}
+      <button className="icon" aria-label="Show me how" title="Show me how this page works" onClick={() => startLesson(lessonHere().id)}><Icon name="help" /></button>
       <button className="icon" aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} onClick={flipTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
       {flow && (broken ? <button className="btn" disabled title="Tie up the loose ends first">{broken} loose {broken === 1 ? 'end' : 'ends'}</button>
         : drafts ? <button className="btn jade" onClick={approveAll}><Icon name="ok" size={16} />{drafts === 1 ? 'Approve the AI’s step' : `Approve the AI’s ${drafts} steps`}</button>
@@ -95,7 +96,6 @@ function Studio({ flow }: { flow: Flow }) {
       </AnimatePresence>
       {mode === 'design' && <Tray />}
       {mode === 'design' && <Dock />}
-      {mode === 'design' && <Tour />}
       {mode === 'runs' && <RunList r={replay} flow={flow} />}
       {mode === 'runs' && replay.run && <Timeline r={replay} />}
     </main>
@@ -112,9 +112,11 @@ function App() {
   return (
     <MotionConfig reducedMotion="user">
       <Bar flow={flow} />
-      {flow ? <ReactFlowProvider key={flow.id}><Studio flow={flow} /></ReactFlowProvider> : page === 'install' ? <Install key={flowKey} /> : page === 'guide' ? <Guide /> : page === 'skills' ? <Skills /> : page === 'skill' ? <SkillEditor key={useStore.getState().skillId} /> : page === 'flows' ? <Workflows /> : page === 'new' ? <NewWorkflow /> : <Home />}
+      <Safe key={`page ${flowKey.split('/').slice(1, 3).join(' ')}`}>{flow ? <ReactFlowProvider key={flow.id}><Studio flow={flow} /></ReactFlowProvider> : page === 'install' ? <Install key={flowKey} /> : page === 'guide' ? <Guide /> : page === 'skills' ? <Skills /> : page === 'skill' ? <SkillEditor key={useStore.getState().skillId} /> : page === 'flows' ? <Workflows /> : page === 'new' ? <NewWorkflow /> : <Home />}</Safe>
       {ask && <Compare />}
       {sheet === 'connect' && <Connect />}
+      <i key={`pull ${flowId || page}`} className="pull" aria-hidden />
+      <Safe quiet><Coach /></Safe>
       {toast && <div className="toast" role="status">{toast}</div>}
     </MotionConfig>
   );

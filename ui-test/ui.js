@@ -41,6 +41,34 @@ const step = async (name, go) => { const n = errors.length; await go(); await wa
 const tray = async () => { await until('the tray', "!!document.querySelector('.tray')"); await js("document.querySelector('.tray [aria-expanded=false]')?.click()"); };
 const pressed = (n) => `document.querySelectorAll('.chain .link:not(.gate, .check)').length === ${n}`;
 
+/** Do every step of every lesson: by its own “do it” button where there is one, by hand where there is not. */
+const coach = "document.querySelector('.coachcard')", said = `${coach}?.querySelector('h2')?.innerText`;
+async function course() {
+  await js("location.hash = '#/'"); await click('Show me, step by step');
+  const hand = {
+    'Choose your editors': () => only(1),
+    'Sew it in': () => js("document.querySelector('.packed > .btn.weld').click()"),
+  };
+  const names = ['Connect your AI', 'Make a skill', 'Stitch a workflow', 'Change it on the canvas', 'Try it for free', 'Put it in your editor', 'Run it and look back'], stops = [3, 5, 6, 6, 3, 4, 3];
+  for (const [l, name] of names.entries()) {
+    for (let n = 1; n <= stops[l]; n++) {
+      const mark = `${name}, step ${n} of ${stops[l]}`; await until(mark, `${coach}?.innerText.includes(${JSON.stringify(mark)})`);
+      const title = await js(`return ${said}`);
+      await until(`${mark}: the thing it points at`, "document.querySelector('.ring')?.style.opacity === '1'"); await wait(500);
+      const off = await js("const r = document.querySelector('.ring').getBoundingClientRect(), k = document.querySelector('.coachcard').getBoundingClientRect(); return (k.left < 0 || k.top < 0 || k.right > innerWidth + 1 || k.bottom > innerHeight + 1) ? 'the card is off the screen' : (r.bottom < 0 || r.top > innerHeight) ? 'it points off the screen' : ''"); if (off) throw new Error(`${mark}: ${off}`);
+      if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `${l + 1}-${n}.png`), (await w.webContents.capturePage()).toPNG());
+      if (hand[title]) await hand[title]();
+      else await js(`${coach}.querySelector('.coach-end .btn:not(.quiet, .weld)')?.click()`);
+      // It moves on by itself once the step is done; otherwise Next opens.
+      await until(`${mark}: moving on`, `(() => { const c = ${coach}; if (!c) return false; if (c.classList.contains('end') || !c.innerText.includes(${JSON.stringify(mark)})) return true; if (c.classList.contains('won')) return false; const b = c.querySelector('.coach-end .btn.weld'); if (b && !b.disabled) { ${['Sew it in', 'Nothing is final'].includes(title) ? '' : 'b.click();'} } return false; })()`, 24000);
+    }
+    await until(`${name}: the end`, `!!document.querySelector('.coachcard.end')`);
+    if (l < 6) await js("document.querySelector('.coachcard.end .btn.weld').click()");
+  }
+  await until('the whole course', text('You know all of Taut')); if (process.env.SHOTS) { await wait(500); fs.writeFileSync(path.join(process.env.SHOTS, 'end.png'), (await w.webContents.capturePage()).toPNG()); }
+  await click('See your cloth'); await until('the start page', "location.hash === '#/' && !document.querySelector('.coach')");
+}
+
 async function all() {
   await step('the start page shows the four stages', async () => { await until('stages', "document.querySelectorAll('.path .stage').length === 4"); await click('your command is connected'); await until('AI tools', "document.querySelectorAll('.mind').length === 6"); });
   await step('an AI that is not here says how to get it', async () => { if (await js("const b = document.querySelector('.mind.off button'); b?.click(); return !!b")) await until('steps', "!!document.querySelector('.fixit .copy') && /Check again/.test(document.querySelector('.fixit').innerText)"); await click('Close'); });
@@ -54,7 +82,7 @@ async function all() {
     await click('Keep 2 and stitch them'); await until('two in the chain', pressed(2)); await click('Cold read', '.stitch'); await until('three', pressed(3));
     await fill('Name', 'Ship it'); await click('Stitch it together'); await until('the canvas', `${nodes} === 7`); if (await js("return !!document.querySelector('.bar .jade')")) throw new Error('What a person made should not need approval');
   });
-  await step('the tour shows once, and again when asked', async () => { await until('the tour', text('1 of 5')); for (let i = 0; i < 4; i++) await click('Next', '.tour'); await js("document.querySelector('.tour .weld').click()"); await until('it to close', "!document.querySelector('.tour')"); await click('Show me around'); await until('the tour', text('1 of 5')); await click('Skip', '.tour'); });
+  await step('a new page offers its lesson once, and forgets it when told', async () => { await until('the offer', "/First time here/.test(document.querySelector('.nudge')?.innerText)"); await click('Not now'); await until('it to go', "!document.querySelector('.nudge')"); await to('#/flows'); await until('the offer for this page', "!!document.querySelector('.nudge')"); await to('#/flow/ship-it'); await wait(1700); if (await js("return !!document.querySelector('.nudge')")) throw new Error('It asked twice'); if (await js("return document.querySelectorAll('main').length") !== 1) throw new Error('Two pages at once'); });
   await step('a skill is stitched in from the tray', async () => { await tray(); await click('Stitch in Explain it'); await until('8 nodes', `${nodes} === 8`); await click('Undo'); await until('7 nodes', `${nodes} === 7`); });
   await step('AI designs a workflow with its own new skill', async () => { await to('#/'); await fill('Describe the job', 'Upgrade a thing'); await click('Build it for me'); await until('options', text('Pick a workflow')); await click('Use this one'); await until('the canvas', `${nodes} === 3`); await tray(); await until('the new skill', "/Read the notes/.test(document.querySelector('.tray').innerText)"); });
   await step('what AI wrote waits for a yes', async () => { await until('drafts', "!!document.querySelector('.bar .jade')"); await js("document.querySelector('.bar .jade').click()"); await until('Use it', `!!(${find('Use it', '.bar')})`); });
@@ -67,20 +95,24 @@ async function all() {
   await step('Taut installs, shows its command, and is removed', async () => { await to('#/install'); await until('Codex found', "/On this computer/.test(document.querySelectorAll('.editor')[1]?.innerText)"); await only(1); await until('the command before installing', text('Then you type this')); await js("document.querySelector('.packed .btn.weld').click()"); await until('installed', "/Installed/.test(document.querySelectorAll('.editor')[1].innerText) && !document.querySelector('.packed .btn.weld').disabled"); await until('the command', `${text('Now type this')} && ${text('$taut-fix')}`); if (!fs.existsSync(path.join(home, '.agents/skills/taut-fix/SKILL.md'))) throw new Error('No files'); await click('Remove'); await until('gone', "!/Installed/.test(document.querySelectorAll('.editor')[1].innerText)"); if (fs.existsSync(path.join(home, '.agents/skills/taut-fix'))) throw new Error('Files left'); });
   await step('the Install button stays in view in small windows', async () => { for (const size of [[1280, 800], [1024, 600], [390, 700]]) { w.setContentSize(...size); await to('#/install/skill/tidy-names'); await until(`the Install button in view at ${size}`, "(() => { const b = document.querySelector('.packed .btn.weld')?.getBoundingClientRect(); return b && innerWidth === " + size[0] + " && b.top >= 0 && b.bottom <= innerHeight; })()"); } w.setContentSize(Number(process.env.WIDTH) || 1280, 800); });
   await step('a plugin of your own installs, with a skill that has its own command', async () => { await to('#/install/skill/tidy-names'); await fill('Name your plugin', 'shop'); await only(1); await js("document.querySelector('.packed .btn.weld').click()"); await until('installed', "/taut-shop-/.test(document.querySelectorAll('.editor')[1].innerText)"); if (!fs.existsSync(path.join(home, '.agents/skills/taut-shop-tidy-names/SKILL.md'))) throw new Error('No skill'); });
+  await step('when an install fails, the reason stays on screen', async () => { const n = errors.length; fs.mkdirSync(path.join(home, '.agents/skills/taut-clash-tidy-names'), { recursive: true }); await to('#/install'); await click('My own plugin'); await fill('Name your plugin', 'clash'); await js("document.querySelectorAll('.sees summary').forEach((s) => s.click())"); await click('Tidy names', '.sees'); await only(1); await js("document.querySelector('.packed .btn.weld').click()"); await until('the reason', text('that Taut did not make')); await wait(1200); if (!await js(`return ${text('that Taut did not make')}`)) throw new Error('The reason vanished'); const refused = errors.findIndex((e, i) => i >= n && /^502 .*\/api\/install$/.test(e)); if (refused < 0) throw new Error('The install was not refused'); errors.splice(refused, 1); });
   await step('the guide plays in all six editors', async () => { for (const e of ['claude', 'codex', 'cursor', 'copilot', 'antigravity', 'grok']) { await to(`#/guide/${e}`); await until('a drawing', "!!document.querySelector('.screen')"); for (let i = 0; i < 5; i++) { await js(`document.querySelectorAll('.walk > ol > li > button:not(.btn)')[${i}].click()`); await wait(80); } } });
   await step('light, dark and phone width all draw', async () => { for (const size of [[1280, 800], [390, 800]]) { w.setContentSize(...size); for (const h of ['#/', '#/skills', '#/skill/plan-first', '#/flows', '#/new', '#/flow/build', '#/install', '#/guide/codex']) { await to(h); await js("document.querySelector('.bar .icon[aria-label^=Use]').click()"); await wait(300); const over = await js('return document.documentElement.scrollWidth - innerWidth'); if (over > 1) throw new Error(`${h} is ${over}px too wide at ${size[0]}`); } } w.setContentSize(1280, 800); });
   await step('a workflow and a skill are deleted', async () => { await to('#/flows'); await click('Delete Freshen'); await click('Delete it'); await until('it to go', "!document.querySelector('[aria-label=\"Open Freshen\"]')"); await to('#/skill/bravo'); await click('Delete', '.sheet'); await js("document.querySelector('.modal .madder').click()"); await until('it to go', "location.hash === '#/skills' && !document.querySelector('[aria-label=\"Edit Bravo\"]')"); });
+  await step('the whole walkthrough can be done, step by step', course);
+  await step('a lesson survives a reload, and can be left', async () => { await click('Show me how'); await until('a lesson', `!!${coach}`); w.webContents.reload(); await until('the same lesson', `!!${coach}`); await click('Leave the walkthrough'); await until('it to go', "!document.querySelector('.coach')"); });
   await step('an empty canvas starts', async () => { await to('#/new'); await click('Start from an empty canvas'); await until('a canvas', `${nodes} >= 1`); });
 }
 app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   try {
+    if (process.env.ONLY) process.env.PORT ||= 4882;
     ({ url } = await serve({ port: Number(process.env.PORT) || 4880 }));
     w = new BrowserWindow({ width: Number(process.env.WIDTH) || 1280, height: 800, useContentSize: true, show: false, webPreferences: { offscreen: true, sandbox: true } });
     w.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
     w.webContents.on('render-process-gone', (_, d) => errors.push(`The page crashed: ${d.reason}`));
     w.webContents.session.webRequest.onCompleted((d) => { if (d.statusCode >= 500) errors.push(`${d.statusCode} ${d.url}`); });
     await w.loadURL(url); await js("addEventListener('unhandledrejection', (e) => console.error('unhandled: ' + (e.reason?.stack || e.reason))); addEventListener('error', (e) => console.error(e.message))");
-    await all(); console.log('All good.'); app.exit(0);
+    await (process.env.ONLY === 'course' ? step('the whole walkthrough', course) : all()); console.log('All good.'); app.exit(0);
   } catch (e) { console.error(`✗ ${e.message}`); app.exit(1); }
 });

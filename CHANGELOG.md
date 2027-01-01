@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.0-beta.5
+
+Taut now teaches itself, one step at a time.
+
+- Seven lessons cover everything you do: connect your AI, make a skill, stitch a workflow, change it, try it,
+  install it, and look back at a run. Each one points at the real thing and waits while you do it. Most steps
+  can also be done for you. Leave at any time and carry on later.
+- A new page offers its lesson the first time you open it. The ? at the top shows you around any page.
+- The start page has a cloth on a loom. Each stage you finish weaves another band, in a pattern made from your
+  own skills and workflows. Give it a tug.
+- A film in the README shows the whole idea in under two minutes.
+- When installing a new plugin fails, the reason stays on screen. It used to vanish at once.
+- A skill or workflow file with the wrong shape no longer blanks the studio, and a fault on one page stays on
+  that page.
+
 ## 0.1.0-beta.4
 
 - Taut is for the terminal on Mac and Linux: install it with Homebrew, npm, pip or the one-line installer.
