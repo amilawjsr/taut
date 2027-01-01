@@ -8,6 +8,7 @@ import { Anatomy, callFor, DYE, Lead } from './kit';
 import { Mini } from './Mini';
 import { go, useStore } from './store';
 import { layout } from '../../core/layout.js';
+import { Course } from './Walk';
 import { Weave } from './Weave';
 
 interface Look { chat: boolean; key: string; open: string; missing: string; note?: string }
@@ -74,14 +75,6 @@ const WORDS: [string, string, string, string][] = [
   ['tidy', '--sky', 'Workflow', 'Steps, checks and gates joined by a thread, from start to finish.'],
   ['plug', '--madder', 'Plugin', 'The bundle you install in an editor. It holds your workflows, and its name starts every command.'],
 ];
-const DO: { t: string; to: string; go: string; how: string[] }[] = [
-  { t: 'Connect your AI', to: '#/', go: 'Open Start', how: ['Pick the tool you already use, such as Claude Code or Codex.', 'If it says “Not set up yet”, click it and follow the lines it shows.', 'Taut uses it to draft skills and workflows. You can also write everything yourself.'] },
-  { t: 'Make a few skills', to: '#/skills', go: 'Open Skills', how: ['Describe how you like something done and press “Draft a set of six”. Keep the good ones.', 'Or press “Write a skill” and type it the way you would tell a new teammate.', 'Open any skill to change it. Changes save by themselves.'] },
-  { t: 'Stitch them into a workflow', to: '#/new', go: 'Stitch one', how: ['Click skills in the order the work should happen.', 'Keep “Wait for my OK” if you want to see the plan first. Keep “This must pass” to have your tests run.', 'Name it and press “Stitch it together”. It opens on the canvas, where you can change anything.'] },
-  { t: 'Try it without spending anything', to: '#/flow/build/rehearse', go: 'Try one now', how: ['Open a workflow and choose “Try it”.', 'Press “Begin”, then play the agent’s part. You see every word it would be told.', 'No AI runs and nothing in your project changes.'] },
-  { t: 'Put it in your editor', to: '#/install', go: 'Open Use it', how: ['Tick your workflow, name your plugin, pick your editors and press Install.', 'The page then shows the exact command to type in each one.', 'After you change something, press Update there to send the new version.'] },
-];
-
 export function Guide() {
   const { guide, targets, packs, editors } = useStore(), id = HOW[guide] ? guide : 'claude', h = HOW[id], t = targets.find((x) => x.id === id)!;
   const [shot, setShot] = useState(0), [play, setPlay] = useState(true);
@@ -94,10 +87,10 @@ export function Guide() {
       <Lead title="How Taut works">Coding agents are capable, but they skip steps and forget how you like things done. Taut lets you write that down once, and then makes the agent follow it.</Lead>
       <section className="idea"><Mini flow={LINE} height={190} /><ol className="marks"><li>Read and plan</li><li>You say yes</li><li>Write the code</li><li>Tests must pass</li></ol>
         <p>This is a workflow. The agent only sees the step it is on, so it cannot rush ahead. If the tests fail, the red thread takes it back to fix the problem.</p></section>
+      <h2>Learn it by doing it</h2>
+      <Course />
       <h2>Six words to know</h2>
       <dl className="words">{WORDS.map(([icon, c, t, d]) => <div key={t} style={{ ['--c' as any]: `var(${c})` }}><dt><Icon name={icon} size={22} />{t}</dt><dd>{d}</dd></div>)}</dl>
-      <h2>Do it once, start to finish</h2>
-      <ol className="doit">{DO.map((d) => <li key={d.t}><div><h3>{d.t}</h3><ul>{d.how.map((h) => <li key={h}>{h}</li>)}</ul></div><a className="btn" href={d.to}>{d.go}<Icon name="go" size={16} /></a></li>)}</ol>
       <h2 className="ineditor">Use it in {t.name}</h2>
       <Anatomy call={t.call} pack={pack} what="fix" task={TASK} />
       <nav className="who" aria-label="Editor">{targets.map((x) => <a key={x.id} href={`#/guide/${x.id}`} aria-current={x.id === id}><Weave text={`${x.name} label`} color={DYE[x.id]} height={14} cell={4} />{x.name}</a>)}</nav>

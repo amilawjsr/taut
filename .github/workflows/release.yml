@@ -51,6 +51,10 @@ jobs:
         timeout-minutes: 6
         working-directory: ui-test
         run: npm ci && npx electron ui.js
+      - name: Press things at random
+        timeout-minutes: 3
+        working-directory: ui-test
+        run: for s in 1 2 3; do SEED=$s SECONDS_LONG=20 npx electron monkey.js; done
 
   # The one-line installer, with Node and then with only Python.
   terminal:

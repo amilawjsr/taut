@@ -1,50 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ago, Area, Icon, Modal } from './bits';
+import { useRef, useState, type ReactNode } from 'react';
+import { ago, Area, Icon, Modal, Safe } from './bits';
 import { cameWith, cameWithFlow } from './kit';
 import { Minds } from './Minds';
 import { Mini } from './Mini';
 import { askAI, call, go, setRepo, useStore } from './store';
-import { cssVar, useTheme } from './theme';
+import { Tapestry, type Band } from './Tapestry';
 import type { Flow } from './types';
+import { Course, nextLesson, startLesson, useWalk } from './Walk';
 import { Weave } from './Weave';
 import { layout } from '../../core/layout.js';
-
-/** A wall of warp threads. Run the pointer across and they ring like strings. */
-function Strings() {
-  const ref = useRef<HTMLCanvasElement>(null), theme = useTheme();
-  useEffect(() => {
-    const el = ref.current!, c = el.getContext('2d')!, box = el.parentElement!;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // A stripe order, like a warping plan: repeats, with accents.
-    const plan = 'eeeesseeejjeeessssssweeeemmmeeesseejjjjeewweeesss';
-    const dye: Record<string, string> = { e: cssVar('--string'), s: cssVar('--sky'), j: cssVar('--jade'), w: cssVar('--weld'), m: cssVar('--madder') };
-    const GAP = 13; let W = 0, H = 0, raf = 0, last = -1, amp = new Float32Array(0), y0 = new Float32Array(0), t0 = new Float32Array(0), on = true;
-    const size = () => { W = box.clientWidth; H = box.clientHeight; const d = Math.min(2, devicePixelRatio || 1); el.width = W * d; el.height = H * d; c.setTransform(d, 0, 0, d, 0, 0); const n = Math.ceil(W / GAP) + 1; amp = new Float32Array(n); y0 = new Float32Array(n).fill(0.5); t0 = new Float32Array(n); on = true; };
-    const loop = (now: number) => {
-      raf = requestAnimationFrame(loop);
-      if (!on) return;
-      on = false; c.clearRect(0, 0, W, H); c.lineWidth = 1.7;
-      for (let i = 0; i < amp.length; i++) {
-        const age = (now - t0[i]) / 1000, a = amp[i] * Math.exp(-age * 2.3), x = i * GAP + 6;
-        const k = plan[i % plan.length]; c.strokeStyle = dye[k]; c.globalAlpha = (k === 'e' ? 0.26 : 0.55) + Math.min(0.45, Math.abs(a) / 14);
-        c.beginPath(); c.moveTo(x, 0);
-        if (Math.abs(a) > 0.12) { on = true; const dx = a * Math.cos(age * (30 + (i % 7) * 2.2)), y = y0[i] * H; c.quadraticCurveTo(x + dx * 1.6, y, x, H); } else c.lineTo(x, H);
-        c.stroke();
-      }
-      c.globalAlpha = 1;
-    };
-    const move = (e: PointerEvent) => {
-      const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = (e.clientY - b.top) / b.height;
-      if (last >= 0 && y > 0 && y < 1) { const a = Math.min(last, x), z = Math.max(last, x), v = Math.min(15, 3 + (z - a) * 0.5) * Math.sign(x - last || 1); for (let i = Math.max(0, Math.ceil((a - 6) / GAP)); i * GAP + 6 <= z && i < amp.length; i++) { amp[i] = v; y0[i] = y; t0[i] = performance.now(); on = true; } }
-      last = x;
-    };
-    size(); const ro = new ResizeObserver(size); ro.observe(box);
-    if (!calm) { box.addEventListener('pointermove', move); const n = performance.now(); for (let i = 0; i < amp.length; i++) { amp[i] = 12; y0[i] = 0.4; t0[i] = n + i * 7; } }
-    raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); box.removeEventListener('pointermove', move); };
-  }, [theme]);
-  return <canvas ref={ref} className="strings" aria-hidden />;
-}
 
 /** The picture in step 3: the skills from step 2, joined up. */
 const SAMPLE = layout({ id: 'x', name: 'x', about: '', version: 1, nodes: [{ id: 'start', kind: 'start', title: '' }, { id: 'a', kind: 'step', title: '' }, { id: 'g', kind: 'gate', title: '' }, { id: 'b', kind: 'step', title: '' }, { id: 'c', kind: 'check', title: '' }, { id: 'end', kind: 'end', title: '' }], edges: [['start', 'go', 'a'], ['a', 'done', 'g'], ['g', 'approve', 'b'], ['b', 'done', 'c'], ['c', 'pass', 'end']].map(([from, out, to], i) => ({ id: `t${i}`, from, out, to })) } as any) as any as Flow;
@@ -65,14 +29,19 @@ export function Home() {
   const mySkills = Object.values(skills).filter((s) => !cameWith(s)), myFlows = Object.values(flows).filter((f) => !cameWithFlow(f));
   const inside = targets.filter((t) => Object.values(packs).some((p: any) => p.installed?.[t.id])).map((t) => t.name);
   const did = [ai.ready && ai.picked, mySkills.length > 0, myFlows.length > 0, inside.length > 0], now = editors ? did.indexOf(false) : -1; // wait to know before pointing anywhere
+  const learned = useWalk((w) => w.done.length);
+  // Each finished stage weaves its band, in a pattern drawn from what you made.
+  const bands: Band[] = !editors ? [] : [{ text: ai.name || 'ai', color: '--madder' }, { text: mySkills.map((s) => s.name).join(), color: '--jade' }, { text: myFlows.map((f) => f.name).join(), color: '--sky' }, { text: inside.join(), color: '--weld' }].filter((_, i) => did[i]);
   const call0 = targets[0]?.call || '/{pack}:{flow}', last = runs.filter((r) => !r.sample)[0];
   const start = () => goal.trim() && (!ai.ready ? useStore.setState({ sheet: 'connect' }) : askAI({ task: 'flows', ask: goal.trim() }));
   return (
     <main className="home">
-      <section className="hero"><Strings />
+      <section className="hero"><Safe quiet><Tapestry bands={bands} total={did.length} /></Safe>
         <div className="hero-in">
           <h1>Teach your coding agent how you work</h1>
           <p>Write short skills. Stitch them into a workflow. Then run the whole thing in Claude Code, Codex or Cursor with one command.</p>
+          <div className="hero-go"><button className="btn weld large" onClick={() => startLesson(nextLesson().id)}><Icon name="play" />{learned ? 'Carry on with the lessons' : 'Show me, step by step'}</button><a className="btn large" href="#/guide">Read the guide</a></div>
+          <p className="clothnote">{['This is your cloth. Finish a stage below and Taut weaves the first band.', 'One band woven, three to go.', 'Half of your cloth is woven.', 'One band left to weave.', 'Your cloth is finished. Give it a tug.'][bands.length]}</p>
         </div>
       </section>
       <ol className="path" aria-label="How it works">
@@ -96,6 +65,8 @@ export function Home() {
 
       {now === 0 && <section className="band" ref={minds}><h2>Which AI should help you?</h2><p>Pick a tool you already use. You can change it later.{editors && !editors.some((e) => e.designs && e.cli && e.signedIn !== false) && ' None is ready on this computer yet, so choose one and follow its steps.'}</p><Minds /></section>}
 
+      <section className="band"><h2>Learn it by doing it</h2><p>Seven short lessons. Each one points at the real thing and waits while you do it.</p><Course /></section>
+
       <section className="band describe">
         <h2>In a hurry? Describe the job</h2>
         <p>{ai.ready && ai.name ? ai.name : 'Your AI'} writes the skills and stitches the workflow. You check it before anything is used.</p>
@@ -106,7 +77,7 @@ export function Home() {
             <button className="btn weld large" disabled={!goal.trim()}><Icon name="spark" />Build it for me</button>
           </div>
         </form>
-        <p className="or">Or skip all of this: <a href="#/install">install four ready-made workflows</a> and try one now. New to this? <a href="#/guide">Read the guide</a>.</p>
+        <p className="or">Or skip all of this: <a href="#/install">install four ready-made workflows</a> and try one now.</p>
       </section>
 
       {last && <section className="band"><h2>Last run</h2><a className="lastrun" href={`#/flow/${last.flow.id}/runs`} onClick={() => useStore.setState({ runId: last.id })}><b>{last.task || last.flow.name}</b><small>{last.flow.name}, {last.status === 'running' ? 'running now' : ago(last.startedAt)}</small></a></section>}

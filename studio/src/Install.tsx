@@ -36,7 +36,8 @@ export function Install() {
   const [state, setState] = useState<Record<string, string>>({}), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const typed = useRef<HTMLElement>(null), isIn = Object.values(state).some((x) => x === 'done');
   useEffect(() => { if (isIn) typed.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [isIn]);
-  useEffect(() => { setOn([...new Set([...(packs[pack]?.flows || []), ...(want ? [want] : [])])].filter((id) => flows[id] && okFlow(flows[id]))); setSolo([...new Set([...(packs[pack]?.skills || []), ...(wantSkill ? [wantSkill] : [])])].filter((id) => skills[id])); setState({}); setErr(''); setTo(null); }, [pack]);
+  const landed = useRef(false); // a new plugin keeps what its first install said
+  useEffect(() => { if (landed.current) { landed.current = false; return; } setOn([...new Set([...(packs[pack]?.flows || []), ...(want ? [want] : [])])].filter((id) => flows[id] && okFlow(flows[id]))); setSolo([...new Set([...(packs[pack]?.skills || []), ...(wantSkill ? [wantSkill] : [])])].filter((id) => skills[id])); setState({}); setErr(''); setTo(null); }, [pack]);
 
   const list: Flow[] = standard ? (shipped as any) : Object.values(flows);
   const inside = standard ? list.map((f) => f.id) : on, chosen = list.filter((f) => inside.includes(f.id));
@@ -51,7 +52,7 @@ export function Install() {
     setBusy(true); setErr('');
     try {
       await installPack(name, inside, standard ? [] : solo, sent, (t, s) => { setState((x) => ({ ...x, [t]: s })); if (s === 'done') { const r = tiles.current[t]?.getBoundingClientRect(), b = stage.current!.getBoundingClientRect(); if (r) ripple(r.left - b.left + 20, r.top - b.top + r.height / 2, 1.3); } });
-      if (fresh) setPack(name);
+      if (fresh) { landed.current = true; setPack(name); }
     } catch (e: any) { setErr(e.message); }
     setBusy(false);
   };

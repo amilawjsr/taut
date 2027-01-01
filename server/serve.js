@@ -9,7 +9,7 @@ import { EDITORS, editors, install, uninstall } from './editors.js';
 import { listRuns, watchRuns } from './observe.js';
 import { publish, STANDARD } from './publish.js';
 import { repoFacts } from './repo.js';
-import { firstRun, HOME, okId, readJson, store } from './store.js';
+import { firstRun, HOME, isFlow, isSkill, okId, readJson, store } from './store.js';
 import { fixPath, lendNode, pickFolder } from './sys.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,9 +20,6 @@ const no = (status, message) => { throw Object.assign(new Error(message), { stat
 
 const editor = (id) => (Object.hasOwn(EDITORS, id) ? id : no(400, 'Unknown editor.'));
 const named = (id) => (okId(id) ? id : no(400, 'Bad name.'));
-const KINDS = ['start', 'step', 'check', 'gate', 'end'];
-const isFlow = (b) => okId(b.id) && typeof b.name === 'string' && Array.isArray(b.nodes) && Array.isArray(b.edges)
-  && b.nodes.every((n) => n && okId(n.id) && KINDS.includes(n.kind)) && b.edges.every((e) => e && [e.id, e.from, e.out, e.to].every((x) => typeof x === 'string'));
 
 const repo = () => repoFacts(store.prefs().repo);
 function runs() {
@@ -49,8 +46,8 @@ const api = {
   },
   'DELETE /api/flow': (b) => { store.removeFlow(named(b.id)); return {}; },
   'PUT /api/skill': (b) => {
-    if (!okId(b.id) || typeof b.body !== 'string') no(400, 'That is not a skill.');
-    return store.saveSkill({ id: b.id, name: b.name, about: b.about, body: b.body });
+    if (!isSkill(b)) no(400, 'A skill needs a name and some text.');
+    return store.saveSkill({ id: b.id, name: b.name, about: typeof b.about === 'string' ? b.about : '', body: b.body });
   },
   'DELETE /api/skill': (b) => { store.removeSkill(named(b.id)); return {}; },
   'PUT /api/repo': (b) => {
