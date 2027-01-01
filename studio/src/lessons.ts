@@ -11,6 +11,8 @@ export interface Stop {
   need?: (s: S) => boolean;
   /** What “Do it for me” does. Left out where the choice changes something outside Taut. */
   doit?: () => unknown; label?: string;
+  /** True while it is under way by itself, so nobody is offered to start it twice. */
+  going?: () => boolean;
   /** Where to be, when the thing pointed at is on another page. */
   at?: (s: S) => string;
   /** Sit in the corner, where the card would hide what the text is about. */
@@ -66,7 +68,7 @@ export const LESSONS: Lesson[] = [
   { id: 'try', name: 'Try it for free', gain: 'See every word your agent will be told.', color: '--weld', pages: ['rehearse'], at: (s) => open(s, '/rehearse'), stops: [
     { sel: '.side .choose .btn.weld', at: (s) => open(s, '/rehearse'), title: 'You play the agent', text: 'Press this to begin. No AI runs, nothing in your project changes and it costs nothing.', when: () => !!seen('.side pre'), doit: () => press('.side .choose .btn.weld'), label: 'Begin for me' },
     { sel: '.side pre', at: (s) => open(s, '/rehearse'), title: 'This is the whole instruction', text: 'Your agent sees this card and nothing about later steps. That is why it cannot rush ahead.' },
-    { sel: '.side .choose .btn.quiet', at: (s) => open(s, '/rehearse'), title: 'Watch it run to the end', text: 'Press “Play it through” and follow the needle. You can also choose “It fails” to see what happens then.', when: () => /end of the workflow/.test(seen('.side')?.innerText || ''), doit: () => press('.side .choose .btn.quiet'), label: 'Play it for me' },
+    { sel: '.side .choose .btn.quiet', at: (s) => open(s, '/rehearse'), corner: true, going: () => seen('.side .choose .btn.quiet')?.innerText.trim() === 'Pause', title: 'Watch it run to the end', text: 'Press “Play it through” and follow the needle. You can also choose “It fails” to see what happens then.', when: () => /end of the workflow/.test(seen('.side')?.innerText || ''), doit: () => press('.side .choose .btn.quiet'), label: 'Play it for me' },
   ] },
   { id: 'install', name: 'Put it in your editor', gain: 'One click, and it is a command you can type.', color: '--sky', pages: ['install'], at: (s) => (mine(s) && !cameWithFlow(s.flows[mine(s)]) ? `/install/${mine(s)}` : '/install'), stops: [
     { sel: '.packed .rows', at: () => '/install', title: 'What goes in', text: 'The ticked workflows travel together as one plugin. Its name comes first in every command.' },

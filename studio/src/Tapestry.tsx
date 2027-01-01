@@ -24,7 +24,7 @@ void main(){
   float hem=smoothstep(0.,1.2*fw.x,g.x)*smoothstep(0.,1.2*fw.x,W-g.x);
   float a=(wove?1.:gapless)*hem;
   float ship=busy>.5?length((U-vec2(side,(fell+1.4)/H))*vec2(W,H)/vec2(6.5,1.15)):9.;
-  if(shadow>.5){ if(a<.05) discard; o=vec4(.012,.016,.07,a*(lit>.5?.05:.13)); return; }
+  if(shadow>.5){ if(a<.05) discard; o=vec4(.012,.016,.07,a*(lit>.5?.018:.05)); return; }
   if(a<.02&&ship>1.) discard;
   vec4 t=texelFetch(T,ivec2(clamp(c,vec2(0.),vec2(W-1.,H-1.))),0); bool up=!wove||t.a>.5;
   float r=up?q.x*(wove?1.:1.4):q.y, l=up?q.y:q.x; float fine=smoothstep(1.1,.35,max(fw.x,fw.y));
@@ -111,7 +111,7 @@ export function Tapestry({ bands, total }: { bands: Band[]; total: number }) {
     const render = (t: number) => {
       normals(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nrm);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(u.fell, fell.current); gl.uniform1f(u.time, t); gl.uniform1f(u.busy, fell.current < want ? 1 : 0); gl.uniform2f(u.M, mx, my);
-      gl.uniform1f(u.shadow, 1); for (let i = 0; i < 5; i++) { gl.uniform3f(u.off, 14 + i * 6, 16 + i * 8, 0); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0); }
+      gl.uniform1f(u.shadow, 1); for (let i = 0; i < 14; i++) { gl.uniform3f(u.off, 12 + i * 2, 14 + i * 2.6, 0); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0); }
       gl.uniform1f(u.shadow, 0); gl.uniform3f(u.off, 0, 0, 0); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
     };
     let then = 0, owed = 0;

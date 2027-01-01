@@ -77,7 +77,7 @@ const host = () => [...document.querySelectorAll<HTMLElement>('dialog[open]')].a
 
 function Card({ l, at }: { l: Lesson; at: number }) {
   const s = useStore(), stop = l.stops[at], theme = useTheme(), last = at === l.stops.length - 1;
-  const [was] = useState(() => useStore.getState()), [there, setThere] = useState<boolean | null>(null), [ok, setOk] = useState(false), [open, setOpen] = useState(!stop.need), [busy, setBusy] = useState(false), [home, setHome] = useState(host);
+  const [was] = useState(() => useStore.getState()), [there, setThere] = useState<boolean | null>(null), [ok, setOk] = useState(false), [open, setOpen] = useState(!stop.need), [busy, setBusy] = useState(false), [going, setGoing] = useState(false), [home, setHome] = useState(host);
   const card = useRef<HTMLDivElement>(null), layer = useRef<HTMLCanvasElement>(null), spot = useRef<HTMLDivElement>(null), over = useRef(false);
   const next = () => { if (over.current) return; over.current = true; if (last) useWalk.setState((w) => ({ at: at + 1, done: [...new Set([...w.done, l.id])] })); else useWalk.setState({ at: at + 1 }); };
 
@@ -91,7 +91,7 @@ function Card({ l, at }: { l: Lesson; at: number }) {
       if (!e && !sent && Date.now() - born > 350) { sent = true; const to = stop.at?.(st); if (to && !location.hash.startsWith(`#${to}`)) go(to); }
       if (e) { setThere(true); sent = true; } else if (Date.now() - born > 1300) setThere(false);
       if (e && !scrolled) { scrolled = true; const b = e.getBoundingClientRect(); if (b.top < 70 || b.bottom > innerHeight - 20) e.scrollIntoView({ block: b.height > innerHeight * 0.7 ? 'start' : 'center', behavior: 'smooth' }); }
-      setOpen(!stop.need || stop.need(st));
+      setOpen(!stop.need || stop.need(st)); setGoing(!!stop.going?.());
       if (!won && stop.when?.(st, was)) { won = true; setOk(true); timer = setTimeout(next, 620); }
     };
     look(); const t = setInterval(look, 120);
@@ -130,7 +130,7 @@ function Card({ l, at }: { l: Lesson; at: number }) {
     return () => cancelAnimationFrame(raf);
   }, [theme, home]);
 
-  const help = async () => { if (busy) return; setBusy(true); spot.current?.classList.remove('poke'); void spot.current?.offsetWidth; spot.current?.classList.add('poke'); await stop.doit!(); setBusy(false); };
+  const help = async () => { if (busy || stop.going?.()) return; setBusy(true); spot.current?.classList.remove('poke'); void spot.current?.offsetWidth; spot.current?.classList.add('poke'); await stop.doit!(); setBusy(false); };
   const text = typeof stop.text === 'function' ? stop.text(s) : stop.text;
   const route = stop.at?.(s), astray = there === false && route && !location.hash.startsWith(`#${route}`);
   return createPortal(
@@ -143,7 +143,7 @@ function Card({ l, at }: { l: Lesson; at: number }) {
         <div className="coach-end">
           {at > 0 && !ok && <button className="btn quiet" onClick={() => useWalk.setState({ at: at - 1 })}>Back</button>}<span className="grow" />
           {astray ? <button className="btn weld" onClick={() => go(route!)}>Take me there</button> : !ok && <>
-            {stop.doit && there && <button className="btn" disabled={busy} onClick={help}>{stop.label || 'Do it for me'}</button>}
+            {stop.doit && there && <button className="btn" disabled={busy || going} onClick={help}>{going ? 'Playing…' : stop.label || 'Do it for me'}</button>}
             {stop.when && !(stop.need && open) ? <button className="btn quiet" onClick={next}>Skip</button> : <button className="btn weld" disabled={!open || busy} onClick={next}>{last ? 'Finish' : 'Next'}</button>}</>}
           {ok && <span className="tickbig"><Icon name="ok" size={22} /></span>}
         </div>

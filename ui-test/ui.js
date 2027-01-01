@@ -28,7 +28,8 @@ const { serve } = await import('../server/serve.js');
 const errors = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let w, url;
 const js = (code) => w.webContents.executeJavaScript(`(async () => { ${code} })()`);
-const until = async (what, code, ms = 9000) => { const t = Date.now(); for (;;) { const v = await js(`return ${code}`).catch(() => null); if (v) return v; if (Date.now() - t > ms) { fs.writeFileSync(path.join(os.tmpdir(), 'taut-ui-failed.png'), (await w.webContents.capturePage()).toPNG()); throw new Error(`Never happened: ${what}`); } await wait(80); } };
+// Counts only time spent awake: a laptop that naps in the middle has not failed.
+const until = async (what, code, ms = 9000) => { let spent = 0, last = Date.now(); for (;;) { const v = await js(`return ${code}`).catch(() => null); if (v) return v; spent += Math.min(Date.now() - last, 500); last = Date.now(); if (spent > ms) { fs.writeFileSync(path.join(os.tmpdir(), 'taut-ui-failed.png'), (await w.webContents.capturePage()).toPNG()); throw new Error(`Never happened: ${what}`); } await wait(80); } };
 const find = (t, scope = 'body') => `[...document.querySelectorAll('${scope} :is(button, a, label, summary, [role=radio])')].find((b) => !b.disabled && b.offsetParent && ((b.getAttribute('aria-label') || '') === ${JSON.stringify(t)} || b.innerText.trim().split('\\n').some((l) => l.trim() === ${JSON.stringify(t)})))`;
 const click = async (t, scope) => { await until(`a button “${t}”`, `!!(${find(t, scope)})`); await js(`(${find(t, scope)}).click()`); await wait(120); };
 const fill = async (label, value) => { await until(`a field “${label}”`, `!!document.querySelector('[aria-label="${label}"]') || [...document.querySelectorAll('label')].some((l) => l.innerText.startsWith('${label}'))`); await js(`const e = document.querySelector('[aria-label="${label}"]') || [...document.querySelectorAll('label')].find((l) => l.innerText.startsWith('${label}')).querySelector('input, textarea'); e.focus(); Object.getOwnPropertyDescriptor(e.constructor.prototype, 'value').set.call(e, ${JSON.stringify(value)}); e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); e.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); e.blur();`); };
@@ -59,6 +60,7 @@ async function course() {
       if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `${l + 1}-${n}.png`), (await w.webContents.capturePage()).toPNG());
       if (hand[title]) await hand[title]();
       else await js(`${coach}.querySelector('.coach-end .btn:not(.quiet, .weld)')?.click()`);
+      if (title === 'Watch it run to the end') await until('the offer to play it to rest while it plays', `[...${coach}.querySelectorAll('.coach-end .btn')].some((b) => b.disabled && b.innerText === 'Playing…')`);
       // It moves on by itself once the step is done; otherwise Next opens.
       await until(`${mark}: moving on`, `(() => { const c = ${coach}; if (!c) return false; if (c.classList.contains('end') || !c.innerText.includes(${JSON.stringify(mark)})) return true; if (c.classList.contains('won')) return false; const b = c.querySelector('.coach-end .btn.weld'); if (b && !b.disabled) { ${['Sew it in', 'Nothing is final'].includes(title) ? '' : 'b.click();'} } return false; })()`, 24000);
     }
